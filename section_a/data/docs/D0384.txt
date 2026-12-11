@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Rohan Sharma
+Monthly Income: INR 44000
+Employer: Example Technologies

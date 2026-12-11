@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Amit Singh
+Monthly Income: INR 28000
+Employer: Example Technologies

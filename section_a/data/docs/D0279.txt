@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Vikram Gupta
+Monthly Income: INR 48000
+Employer: Example Technologies

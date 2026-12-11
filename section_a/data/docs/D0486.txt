@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Vikram Patel
+Monthly Income: INR 40000
+Employer: Example Technologies

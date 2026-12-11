@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Kavya Joshi
+Monthly Income: INR 20000
+Employer: Example Technologies

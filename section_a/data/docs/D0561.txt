@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Amit Shah
+Monthly Income: INR 48000
+Employer: Example Technologies

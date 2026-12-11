@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Neha Verma
+Monthly Income: INR 52000
+Employer: Example Technologies

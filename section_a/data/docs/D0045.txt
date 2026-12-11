@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Kavya Gupta
+Monthly Income: INR 72000
+Employer: Example Technologies

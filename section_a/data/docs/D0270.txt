@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Vikram Shah
+Monthly Income: INR 60000
+Employer: Example Technologies

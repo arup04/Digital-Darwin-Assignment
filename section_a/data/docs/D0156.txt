@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Rohan Joshi
+Monthly Income: INR 32000
+Employer: Example Technologies
