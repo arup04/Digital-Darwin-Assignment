@@ -9,7 +9,7 @@ abstention.
 The four agents run through a compiled LangGraph workflow with three MCP
 servers, a deterministic rule engine, and a JSONL tracer. The batch CLI
 runs the workflow for each input case. The 20-case evaluation scores model
-answers and execution traces. The GitHub Actions workflow is pending.
+answers and execution traces.
 
 ## Setup on Windows
 
@@ -37,7 +37,8 @@ and require the bundled data paths. The live checks also require the three LLM
 settings. Keep credentials in the ignored `.env`.
 
 The Python project declares `mcp>=2,<3`. The uv lock resolves MCP **2.3.0**.
-`requirements.txt` lists pinned dependencies for the assignment submission.
+`requirements.txt` is an exact-version export of the lock and includes
+platform markers for dependencies that apply only on certain systems.
 
 ## Run and test
 
