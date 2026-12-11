@@ -136,7 +136,9 @@ async def _process_line(
         )
 
 
-async def run_batch(source: Path, output: Path) -> None:
+async def run_batch(
+    source: Path, output: Path, *, llm: BaseChatModel | None = None
+) -> None:
     source = source.resolve()
     output = output.resolve()
     results = output / "results.jsonl"
@@ -146,7 +148,8 @@ async def run_batch(source: Path, output: Path) -> None:
     temporary_path = None
     try:
         with source.open("rb") as lines:
-            llm = get_llm()
+            if llm is None:
+                llm = get_llm()
             async with MCPClient() as mcp:
                 output.mkdir(parents=True, exist_ok=True)
                 with NamedTemporaryFile(

@@ -8,8 +8,8 @@ abstention.
 
 The four agents run through a compiled LangGraph workflow with three MCP
 servers, a deterministic rule engine, and a JSONL tracer. The batch CLI
-runs the workflow for each input case. The 20-case evaluation dataset is
-included. The scoring runner and GitHub Actions workflow are pending.
+runs the workflow for each input case. The 20-case evaluation scores model
+answers and execution traces. The GitHub Actions workflow is pending.
 
 ## Setup on Windows
 
@@ -294,7 +294,7 @@ configuration, or MCP startup failures can end the batch with exit code 1.
 
 | Check | Observed result |
 | --- | --- |
-| Offline test suite | 77 passed |
+| Offline test suite | 81 passed |
 | Live batch CLI | Malformed row abstained, `C0001` approved with six citations, and blank request asked for clarification. All three results had matching traces. |
 | Live redaction and citations | A temporary synthetic Aadhaar fixture produced a K07 rejection in nine model calls. All six citations appeared in successful tool results. The raw number was absent from the result and trace. |
 | Case failure and recovery over MCP stdio | A missing file and an unknown case each abstained after one retry. The next case approved in the same MCP session. |
@@ -321,20 +321,54 @@ wording and clarification phrasing can vary.
 
 The expected outcome mix is 16 answered, three abstained, and one clarification.
 The offline fixture tests confirm the deterministic rule outcomes against the
-authored expectations and reproduce the committed document bytes. The end-to-end
-scoring runner will use the actual configured model, and `make eval` will write
-`eval/results.json`.
+authored expectations and reproduce the committed document bytes.
 
-| Metric | Planned calculation |
+From `section_a/`, run the evaluation with the configured model.
+
+```powershell
+make eval
+```
+
+This writes `eval/results.json` with per-case results and the metric counts.
+Each run writes fresh CLI results and traces in a separate directory under
+`out/eval/`. Requests are spaced by at least 2.2 seconds by default. The
+runner also uses token quota and retry timing headers when available to delay
+the next request. It records provider HTTP error counts. The direct command
+`uv run --locked python -m eval.run --request-interval 3` sets a different
+minimum interval. Model retries remain disabled. [Groq rate-limit documentation](https://console.groq.com/docs/rate-limits)
+
+| Metric | Calculation |
 | --- | --- |
-| Answer accuracy | Cases with the expected status and structured outcome divided by 20. For answered cases, compare the decision, reason codes, document types, extracted fields, and missing documents. |
-| Correct abstained answers | Count of expected abstentions that correctly abstain with the expected reason category. The denominator for the corresponding rate is all cases expected to abstain. |
-| Sub-agent accuracy | Cases with the expected set of executed sub-agents in the trace divided by 20. |
-| Tool-choice accuracy | Cases whose trace satisfies the independently expected tool choices or acceptable alternatives divided by cases with tool expectations. |
-| Citation accuracy | Cases whose returned citations match an accepted source-ID set supported by the trace divided by 20, including cases expected to cite no sources. |
+| Answer accuracy | Cases with the expected status and outcome divided by all 20. Answered cases must match the decision, reason codes, document types, extracted fields, and missing documents, with a nonempty officer note of at most 100 words. Abstentions require the expected failure category and a reason. Clarifications require a question. |
+| Correct abstained answers | Correct expected abstentions divided by the three expected abstentions. The report also counts unexpected abstentions separately. |
+| Sub-agent accuracy | Cases whose trace contains exactly the expected set of specialist delegations divided by all 20. |
+| Tool-choice accuracy | Cases whose trace meets every expected alternative group and contains only allowed tool choices divided by all 20. Expected tool failures require the retry and exhaustion events. The clarification case expects an empty set of tools. |
+| Citation accuracy | Cases whose returned IDs match the expected citation set, without duplicates, and are supported by successful retrievals in the trace divided by all 20. |
 
-The smoke checks above cover individual behaviors. The measured 20-case scores
-will be recorded once the evaluation runner is implemented and run.
+Each metric reports the correct count, denominator, and fraction. The per-case
+report records mismatched answer fields and the observed agents and tool choices
+so a correct answer can be distinguished from an execution or grounding error.
+
+### Measured Groq evaluation
+
+| Metric | Quota-aware live run |
+| --- | ---: |
+| Answer accuracy | 8/20 (40%) |
+| Correct abstained answers | 3/3 (100%) |
+| Sub-agent accuracy | 13/20 (65%) |
+| Tool-choice accuracy | 8/20 (40%) |
+| Citation accuracy | 8/20 (40%) |
+
+The quota-aware run used 103 model calls in 371.2 seconds. The maximum was eight
+calls in a case. It recorded eight HTTP 429 responses, nine HTTP 400 responses,
+and 12 unexpected abstentions. Some individual model calls could recover
+within the case budget. The HTTP counts include those attempts and the answer
+score includes all 20 cases. All three intended abstention cases and the
+clarification case matched their expected outcomes.
+
+An earlier live run using only a fixed request interval scored 3/20 on answer
+accuracy and produced 14 provider-failure abstentions. The full report in
+[`eval/results.json`](eval/results.json) is from the quota-aware run.
 
 ## Design decisions and production trade-offs
 
