@@ -1,0 +1,20 @@
+{"case_id":"EVAL01","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL02","input":{"text":"इस ऋण आवेदन के दस्तावेज़ सत्यापित करें।","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL03","input":{"text":"Is loan application ke documents verify karo.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL04","input":{"text":"Check whether this loan application passes verification.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL05","input":{"text":"Verify the application against the loan rules.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL06","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL07","input":{"text":"Verify the documents for this loan.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL08","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL09","input":{"text":"Check this loan application and its documents.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL10","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL11","input":{"text":"Verify the KYC documents for this case.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL12","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL13","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL14","input":{"text":"Verify this loan application across all applicable rules.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL15","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL16","input":{"text":"Please check the documents for this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL17","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL18","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL19","input":{"text":"Can you help?","as_of":"2026-12-01T10:00:00+05:30"}}
+{"case_id":"EVAL20","input":{"text":"Verify this loan application.","as_of":"2026-12-01T10:00:00+05:30"}}

@@ -8,8 +8,8 @@ abstention.
 
 The four agents run through a compiled LangGraph workflow with three MCP
 servers, a deterministic rule engine, and a JSONL tracer. The batch CLI
-runs the workflow for each input case. The 20-case evaluation and GitHub
-Actions workflow are pending.
+runs the workflow for each input case. The 20-case evaluation dataset is
+included. The scoring runner and GitHub Actions workflow are pending.
 
 ## Setup on Windows
 
@@ -185,25 +185,34 @@ an abstained result with an insufficient-evidence reason.
 
 ## Data and privacy
 
-The bundled SQLite database has **1,103 rows** and is accompanied by **600 text
+The bundled SQLite database has **1,188 rows** and is accompanied by **642 text
 documents**. The document naming convention is `data/docs/<doc_id>.txt`. The
 document ID comes from the database and may have any evaluator-supplied format
 compatible with a filename.
 
 | Table | Columns | Bundled rows |
 | --- | --- | ---: |
-| `applicants` | `applicant_id, name, dob` | 200 |
-| `cases` | `case_id, applicant_id, product_code, emi_inr, status, decided_at, reason_codes` | 300 |
+| `applicants` | `applicant_id, name, dob` | 219 |
+| `cases` | `case_id, applicant_id, product_code, emi_inr, status, decided_at, reason_codes` | 323 |
 | `products` | `product_code, required_docs` | 3 |
-| `documents` | `doc_id, case_id` | 600 |
+| `documents` | `doc_id, case_id` | 643 |
 
 Product codes are `PL`, `BL`, and `GL`. The allowed case statuses are
 `approved`, `rejected`, `escalated`, and `open`. Dates use ISO 8601.
 `required_docs` and `reason_codes` are comma-separated text in SQLite.
-The bundled fixture generator uses seed 42. To regenerate the baseline, run
-`uv run python data/generate_data.py` in a separate checkout where
-`data/kosh_finance.db` and the generated document files are absent. The
-generator refuses to overwrite an existing database.
+The baseline generator uses seed 42. To reproduce the full dataset in a
+separate workspace, copy the generator modules and run these commands where
+`data/kosh_finance.db` and generated documents are absent.
+
+```powershell
+uv run python -m data.generate_data
+uv run python -m data.eval_fixtures
+```
+
+The baseline generator refuses to overwrite an existing database. The
+evaluation installer adds its dedicated records and documents idempotently and
+raises on conflicting rows or files. The deliberate file failure in
+`EVAL18` explains the difference between the document row and file counts.
 
 SQLite connections are read-only and queries bind identifiers as parameters.
 Document paths use validated filename components. The store verifies the
@@ -285,7 +294,7 @@ configuration, or MCP startup failures can end the batch with exit code 1.
 
 | Check | Observed result |
 | --- | --- |
-| Offline test suite | 75 passed |
+| Offline test suite | 77 passed |
 | Live batch CLI | Malformed row abstained, `C0001` approved with six citations, and blank request asked for clarification. All three results had matching traces. |
 | Live redaction and citations | A temporary synthetic Aadhaar fixture produced a K07 rejection in nine model calls. All six citations appeared in successful tool results. The raw number was absent from the result and trace. |
 | Case failure and recovery over MCP stdio | A missing file and an unknown case each abstained after one retry. The next case approved in the same MCP session. |
@@ -294,9 +303,27 @@ configuration, or MCP startup failures can end the batch with exit code 1.
 | Live orchestrator planner | A Hinglish verification request and an ambiguous English request routed correctly in one model call each |
 | Live compiled graph for `C0001` | All four agents ran. The graph approved with zero reason codes and six citations in eight model calls. |
 
-The assignment evaluation will run exactly 20 cases under `data/` with
-independently authored expectations and an actual configured model.
-`make eval` will write `eval/results.json`.
+[`data/eval_cases.jsonl`](data/eval_cases.jsonl) contains exactly 20 CLI
+requests. [`data/eval_expected.jsonl`](data/eval_expected.jsonl) contains
+independently authored structured answers, source IDs, agents, and acceptable
+tool choices. Each nested tool list is an alternative group. One matching
+attempt in each group satisfies the expected tool selection. The failure cases
+additionally identify the tools expected to exhaust their retry. Officer-note
+wording and clarification phrasing can vary.
+
+| Cases | Coverage |
+| --- | --- |
+| `EVAL01`–`EVAL04` | English, Hindi, and Hinglish, income at three times EMI, and a missing required salary slip |
+| `EVAL05`–`EVAL08` | A rejection at 60 days and just beyond it, plus address proofs at 90 and 91 days |
+| `EVAL09`–`EVAL12` | DOB conflict, low income, name mismatch, and a full synthetic identifier in an ID document |
+| `EVAL13`–`EVAL16` | Multiple escalations, all seven codes with rejection precedence, name similarity of exactly 0.85, and a multilingual business loan |
+| `EVAL17`–`EVAL20` | Unknown case, persistent missing-file failure, ambiguous request, and an address proof with no issue date |
+
+The expected outcome mix is 16 answered, three abstained, and one clarification.
+The offline fixture tests confirm the deterministic rule outcomes against the
+authored expectations and reproduce the committed document bytes. The end-to-end
+scoring runner will use the actual configured model, and `make eval` will write
+`eval/results.json`.
 
 | Metric | Planned calculation |
 | --- | --- |
@@ -307,7 +334,7 @@ independently authored expectations and an actual configured model.
 | Citation accuracy | Cases whose returned citations match an accepted source-ID set supported by the trace divided by 20, including cases expected to cite no sources. |
 
 The smoke checks above cover individual behaviors. The measured 20-case scores
-will be recorded once the evaluation runner and fixtures are implemented.
+will be recorded once the evaluation runner is implemented and run.
 
 ## Design decisions and production trade-offs
 
