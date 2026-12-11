@@ -1,10 +1,9 @@
 import unicodedata
-
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from itertools import combinations
 
 from rapidfuzz import fuzz
-
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -22,9 +21,7 @@ def calculate_name_score(name1: str, name2: str) -> float:
 
 
 def parse_datetime(value: str) -> datetime:
-    parsed = datetime.fromisoformat(
-        value.replace("Z", "+00:00")
-    )
+    parsed = datetime.fromisoformat(value)
 
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=IST)
@@ -45,8 +42,8 @@ def age_days(value: str, as_of: str) -> float:
     recorded = parse_datetime(value)
 
     return (
-        reference.astimezone(timezone.utc)
-        - recorded.astimezone(timezone.utc)
+        reference.astimezone(UTC)
+        - recorded.astimezone(UTC)
     ).total_seconds() / 86400
 
 
@@ -152,7 +149,16 @@ def evaluate_rules(
                     "Monthly income unavailable"
                 )
 
-            if float(income) < 3 * float(case["emi_inr"]):
+            try:
+                monthly_income = Decimal(str(income))
+                emi = Decimal(str(case["emi_inr"]))
+            except InvalidOperation:
+                raise ValueError("Invalid monthly income or EMI") from None
+
+            if any(not amount.is_finite() or amount < 0 for amount in (monthly_income, emi)):
+                raise ValueError("Invalid monthly income or EMI")
+
+            if monthly_income < 3 * emi:
                 reason_codes.add("K05")
 
     # K06: Name similarity

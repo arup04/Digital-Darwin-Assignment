@@ -158,6 +158,39 @@ def test_income_boundary(evidence):
     assert result["decision"] == "approve"
 
 
+def test_fractional_income_boundary(evidence):
+    evidence["case"]["emi_inr"] = 0.1
+    evidence["documents"][2]["monthly_income_inr"] = 0.3
+    assert evaluate_rules(**evidence)["reason_codes"] == []
+
+    evidence["documents"][2]["monthly_income_inr"] = 0.29
+    assert evaluate_rules(**evidence)["reason_codes"] == ["K05"]
+
+
+def test_date_boundaries(evidence):
+    evidence["history"].append({
+        "case_id": "past",
+        "status": "rejected",
+        "decided_at": "2026-10-02T04:30:00Z",
+    })
+    evidence["documents"][1]["issue_date"] = "2026-09-02"
+    assert evaluate_rules(**evidence)["reason_codes"] == ["K02"]
+
+    evidence["history"][0]["decided_at"] = "2026-10-02T04:29:59Z"
+    evidence["documents"][1]["issue_date"] = "2026-09-01"
+    assert evaluate_rules(**evidence)["reason_codes"] == ["K03"]
+
+
+def test_name_score_boundary(evidence):
+    evidence["applicant"]["name"] = "abcdefghijklmnopqrst"
+    for doc in evidence["documents"]:
+        doc["name"] = "abcdefghijklmnopqxyz"
+    assert evaluate_rules(**evidence)["reason_codes"] == []
+
+    evidence["documents"][0]["name"] = "abcdefghijklmnopyzyz"
+    assert evaluate_rules(**evidence)["reason_codes"] == ["K06"]
+
+
 def test_old_rejection_ignored(evidence):
 
     evidence["history"].append({

@@ -15,7 +15,7 @@ async def test_discover_all_tools():
 
         print("\nDiscovered tools:", tools)
 
-        assert len(tools) == 11
+        assert len(tools) == 12
 
         assert "case_docs" in tools
         assert "case_get" in tools
@@ -29,7 +29,7 @@ async def test_tool_schemas():
 
         schemas = client.get_tool_schemas()
 
-        assert len(schemas) == 11
+        assert len(schemas) == 12
 
         for schema in schemas:
 

@@ -30,6 +30,7 @@ async def test_tool_discovery(server):
         assert names == {
             "applicant_get",
             "case_get",
+            "case_get_context",
             "case_history",
         }
 

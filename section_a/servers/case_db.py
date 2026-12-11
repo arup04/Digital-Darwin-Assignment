@@ -4,7 +4,6 @@ from mcp.server import MCPServer
 
 from utils.database import get_connection
 
-
 mcp = MCPServer("case_db")
 
 
@@ -91,6 +90,18 @@ def case_history(applicant_id: str) -> list[dict[str, Any]]:
         ).fetchall()
 
     return [serialize_case(row) for row in rows]
+
+
+@mcp.tool()
+def case_get_context(case_id: str) -> dict[str, Any]:
+    """Retrieve the case, its registered applicant, and that applicant's history together."""
+    case = case_get(case_id)
+    applicant_id = case["applicant_id"]
+    return {
+        "case": case,
+        "applicant": applicant_get(applicant_id),
+        "history": case_history(applicant_id),
+    }
 
 
 if __name__ == "__main__":
