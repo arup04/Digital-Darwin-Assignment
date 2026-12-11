@@ -1,3 +1,127 @@
+# Kosh Finance Loan Verification
+
+Digital Darwin Home Assignment, Section A. The system classifies synthetic loan
+documents in English, Hindi, and Hinglish, extracts the evidence, and evaluates
+seven KYC rules. The decision is approve, reject, or escalate. An unclear
+request gets a clarification question. An unsupported request gets an
+abstention.
+
+The four agent components, three MCP servers, rule engine, and JSONL tracer are
+implemented. The compiled LangGraph workflow, batch CLI, 20-case evaluation,
+and GitHub Actions workflow are pending.
+
+## Setup on Windows
+
+Use Python 3.11, uv, and PowerShell. From the repository root:
+
+```powershell
+Set-Location section_a
+uv sync --locked --python 3.11
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Set the following values in `.env` or in the process environment.
+
+| Variable | Value |
+| --- | --- |
+| `DATA_DB` | `data/kosh_finance.db` for the bundled SQLite fixture |
+| `DOCS_DIR` | `data/docs` for the bundled UTF-8 text documents |
+| `LLM_BASE_URL` | The base URL of an OpenAI-compatible API |
+| `LLM_API_KEY` | The configured provider credential |
+| `LLM_MODEL` | A model offered by that endpoint with function tool-calling support |
+
+Relative data paths resolve from `section_a/`. Absolute paths can point to
+another dataset with the same schema. Offline tests use mocked model responses
+and require the bundled data paths. The live checks also require the three LLM
+settings. Keep credentials in the ignored `.env`.
+
+The Python project declares `mcp>=2,<3`. The uv lock resolves MCP **2.3.0**.
+`requirements.txt` lists pinned dependencies for the assignment submission.
+
+## Run and test
+
+Run all commands from `section_a/`.
+
+```powershell
+uv run python -m pytest -q
+uv run ruff check .
+```
+
+The tests cover the deterministic rules, model budget, MCP calls over real
+stdio subprocesses, tool scoping, and the orchestrator's handoffs and answer
+assembly. The repository-wide Ruff command currently reports 13 findings in
+existing Python files.
+
+Run individual live checks with the configured model.
+
+```powershell
+uv run python -m scripts.check_llm
+uv run python -m scripts.check_tool_calling
+uv run python -m scripts.check_agents
+```
+
+`check_llm` checks the provider connection. `check_tool_calling` lets the model
+select an MCP tool for a product-policy question. `check_agents` checks the
+classifier and extractor against the bundled Hindi fixture for `C0001` and
+writes `out/smoke/traces/C0001.jsonl`. These checks consume provider quota.
+
+## Architecture
+
+| Component | Responsibility |
+| --- | --- |
+| `agents/orchestrator.py` | Interpret the request, create the verification plan, delegate, and assemble the response |
+| `agents/classifier.py` | Discover document IDs, retrieve sanitized text, and classify each document |
+| `agents/extractor.py` | Extract fields per document and retain the source document ID |
+| `agents/verifier.py` | Gather case, applicant, history, and product evidence and apply deterministic rules |
+| `app/mcp_client.py` | Start MCP servers, discover tool schemas, route calls, retry failures, and normalize responses |
+| `app/state.py`, `app/schemas.py` | Hold shared case state and validate agent messages, model outputs, and final answers |
+| `utils/rules.py`, `utils/tracing.py` | Apply KYC policy and write per-case JSONL traces |
+
+### Orchestrator
+
+The planner uses one budgeted model call for a nonblank request. It identifies
+whether to verify a case, ask a question, or abstain. A verification plan
+delegates classification, extraction, and rule verification in dependency
+order. The orchestrator sends each task and receives an evidence summary as JSON
+with `from`, `to`, `goal`, and `inputs`. The case state retains shared notes
+and carries the evidence used by each agent.
+
+The answer copies the verifier's decision and reason codes. Each extracted
+field is reported when the available values agree. Conflicting or unavailable
+values are represented as `null`. Name agreement uses Unicode, case, and
+whitespace normalization. The officer note comes from the structured decision
+and missing-document count.
+
+A response with `needs_clarification` uses
+`final_answer: {"question": "..."}`. An `abstained` response uses
+`final_answer: {"reason": "..."}`.
+
+A classification handoff uses this structure.
+
+```json
+{"from":"orchestrator","to":"classifier_agent","goal":"Classify documents","inputs":{"case_id":"C0001"}}
+```
+
+### MCP tools and model budget
+
+| stdio server | Assignment tools | Additional tools |
+| --- | --- | --- |
+| `doc_store` | `case_docs`, `doc_get_text`, `product_get` | `case_docs_get_text` retrieves and sanitizes all texts for the requested case |
+| `case_db` | `applicant_get`, `case_get`, `case_history` | `case_get_context` retrieves the case, registered applicant, and history in one call |
+| `kyc_rules` | `validate_id_format`, `name_match_score`, `required_docs` | `evaluate_case` exposes the deterministic K01–K07 engine over MCP |
+
+The MCP client discovers tool definitions at runtime. Each tool-enabled agent
+binds only the schemas it can use with its current evidence. For example,
+the classifier discovers case document IDs before it exposes text retrieval.
+The model supplies arguments and can choose between individual and batch reads.
+The application verifies case and document scope before running each call.
+
+An `LLMBudget` belongs to one case. Every attempted model request consumes a
+call, including provider failures and explicit corrections. ChatOpenAI
+automatic retries are disabled and the budget refuses an eleventh call.
+MCP calls have their own retry policy. The client retries a failed tool once
+and raises a sanitized error after the second failure.
+
 ## Verification policy
 
 The verifier uses MCP to fetch the case, registered applicant, applicant history,
@@ -18,9 +142,9 @@ is used directly for K07.
   verifier uses the current time in IST when `as_of` is omitted.
 - K04 compares dates of birth present across documents. The registered
   applicant's DOB is outside that comparison.
-- K05 uses the assignment dataset's `PL` code for personal loans. The schema
-  has no separate product category. Any salary slip below three times EMI
-  triggers K05. Equality passes. A missing required salary slip triggers K01.
+- K05 uses `PL`, the personal-loan code defined in the assignment. Any salary
+  slip below three times EMI triggers K05. Equality passes. A missing required
+  salary slip triggers K01.
 - K06 takes the minimum RapidFuzz ratio across the registered name and extracted
   document names after Unicode, case, and whitespace normalization. A score of
   exactly 0.85 passes.
@@ -30,3 +154,119 @@ With complete evidence, the engine returns every applicable code. Any K04–K07
 code produces a rejection. Otherwise K01–K03 produce an escalation. Missing
 fields required to evaluate a rule, such as an address proof's issue date, cause
 the verifier to raise a sanitized evidence error for case-level handling.
+
+## Data and privacy
+
+The bundled SQLite database has **1,103 rows** and is accompanied by **600 text
+documents**. The document naming convention is `data/docs/<doc_id>.txt`. The
+document ID comes from the database and may have any evaluator-supplied format
+compatible with a filename.
+
+| Table | Columns | Bundled rows |
+| --- | --- | ---: |
+| `applicants` | `applicant_id, name, dob` | 200 |
+| `cases` | `case_id, applicant_id, product_code, emi_inr, status, decided_at, reason_codes` | 300 |
+| `products` | `product_code, required_docs` | 3 |
+| `documents` | `doc_id, case_id` | 600 |
+
+Product codes are `PL`, `BL`, and `GL`. The allowed case statuses are
+`approved`, `rejected`, `escalated`, and `open`. Dates use ISO 8601.
+`required_docs` and `reason_codes` are comma-separated text in SQLite.
+The bundled fixture generator uses seed 42. To regenerate the baseline, run
+`uv run python data/generate_data.py` in a separate checkout where
+`data/kosh_finance.db` and the generated document files are absent. The
+generator refuses to overwrite an existing database.
+
+SQLite connections are read-only and queries bind identifiers as parameters.
+The document store resolves each path and checks it is under the configured
+document directory. It detects full Aadhaar numbers before redaction and sends
+sanitized text and a separate Boolean flag. Document content is treated as
+untrusted data. Classifier and extractor prompts instruct the model to ignore
+embedded instructions, and local validation constrains which records the
+model can access. Trace logging redacts sensitive identifiers recursively.
+
+## Required batch interface
+
+The assignment defines the following command for the upcoming CLI.
+
+```powershell
+python -m app.run --input cases.jsonl --output out/
+```
+
+Each input line has this shape.
+
+```json
+{"case_id":"C0001","input":{"text":"Verify this loan application","as_of":"2026-12-01T10:00:00+05:30"}}
+```
+
+The CLI contract requires `out/results.jsonl` with one record per input.
+Each record contains `case_id`, `status`, `final_answer`, and `citations`.
+An answered result includes `decision`, `reason_codes`, `doc_types`,
+`extracted`, `missing_docs`, and `officer_note`. The `extracted` object
+contains `name`, `dob` in YYYY-MM-DD format, and `monthly_income_inr`.
+The officer note is capped at 100 words. Citations identify actual sources
+such as a document ID or `cases:C0001`.
+
+The CLI also requires `out/traces/<case_id>.jsonl`. Each trace step contains
+`step`, `agent`, `event`, `tool`, `args`, `status`, and `latency_ms`.
+The event vocabulary is `plan`, `delegate`, `tool_call`, `tool_result`,
+`final`, and `error`. The batch runner will translate persistent tool failures
+into `abstained` results and continue with the remaining inputs.
+
+## Evaluation and measured results
+
+| Check | Observed result |
+| --- | --- |
+| Offline test suite | 51 passed |
+| Live classification and extraction | One case each in English, Hindi, and Hinglish passed in four model calls per case |
+| Live classifier, extractor, and verifier for `C0001` | Approved with zero reason codes and six citations in six model calls, two used by the verifier |
+| Live orchestrator planner | A Hinglish verification request and an ambiguous English request routed correctly in one model call each |
+
+The assignment evaluation will run exactly 20 cases under `data/` with
+independently authored expectations and an actual configured model.
+`make eval` will write `eval/results.json`.
+
+| Metric | Planned calculation |
+| --- | --- |
+| Answer accuracy | Cases with the expected status and structured outcome divided by 20. For answered cases, compare the decision, reason codes, document types, extracted fields, and missing documents. |
+| Correct abstained answers | Count of expected abstentions that correctly abstain with the expected reason category. The denominator for the corresponding rate is all cases expected to abstain. |
+| Sub-agent accuracy | Cases with the expected set of executed sub-agents in the trace divided by 20. |
+| Tool-choice accuracy | Cases whose trace satisfies the independently expected tool choices or acceptable alternatives divided by cases with tool expectations. |
+| Citation accuracy | Cases whose returned citations match an accepted source-ID set supported by the trace divided by 20, including cases expected to cite no sources. |
+
+The smoke checks above cover individual behaviors. The measured 20-case scores
+will be recorded once the evaluation runner and fixtures are implemented.
+
+## Design decisions and production trade-offs
+
+- **LangGraph, CrewAI, and Google ADK.** LangGraph was selected for explicit
+  shared-state nodes and conditional routing, which fit the verification and
+  early-exit paths and make transitions testable. CrewAI offers role-based
+  Crews with event-driven Flows. Google ADK offers graph workflows and
+  sequential, parallel, and loop agents. LangGraph's lower-level API gives
+  this project direct control over handoffs and the budget while requiring
+  explicit graph wiring. Production could add checkpoints with retention
+  controls for resuming cases. [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) ·
+  [CrewAI Flows](https://docs.crewai.com/en/concepts/flows) ·
+  [Google ADK workflows](https://adk.dev/agents/workflow-agents/)
+- **MCP and direct function calls.** Direct Python calls would avoid subprocess
+  and serialization overhead. MCP meets the stdio requirement and supplies
+  discoverable schemas so tool definitions stay with their servers. Batch
+  retrieval reduces model turns, and production integrations could add
+  authenticated access and per-case authorization.
+- **Deterministic policy and LLM judgment.** Models interpret requests, pick
+  tools, and read unstructured text. Python applies thresholds and verdict
+  precedence consistently. The outcome still depends on extraction quality.
+  Production could add evidence-span validation and route low-confidence
+  extractions to manual review.
+- **Provider-independent integration.** LangChain's ChatOpenAI client uses
+  the configured endpoint and model. Groq is the development provider. Tool
+  support, response formats, and model context limits vary across endpoints.
+  A production compatibility suite could test those behaviors before changing
+  providers or models.
+- **Shared state, tracing, and budget.** Typed state carries source IDs and
+  structured results across handoffs. JSONL traces support local review and
+  scoring without a tracing service. The 10-call limit controls case cost.
+  Large bundles or models that require extra corrections can exhaust it.
+  Production could add document-size limits, trace retention, and latency
+  and budget alerts.

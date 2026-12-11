@@ -1,5 +1,7 @@
 from typing import TypedDict
 
+from app.schemas import Specialist
+
 
 class CaseState(TypedDict, total=False):
 
@@ -9,7 +11,8 @@ class CaseState(TypedDict, total=False):
     as_of: str
 
     # Orchestrator
-    plan: list[str]
+    plan: list[Specialist]
+    agent_messages: list[dict]
     shared_notes: dict
 
     # Classifier
