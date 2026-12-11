@@ -143,7 +143,12 @@ An `LLMBudget` belongs to one case. Every attempted model request consumes a
 call, including provider failures and explicit corrections. ChatOpenAI
 automatic retries are disabled and the budget refuses an eleventh call.
 MCP calls have their own retry policy. The client retries a failed tool once
-and raises a sanitized error after the second failure.
+and raises a sanitized error after the second failure. The graph's error handler
+ends the case with `status: abstained`, a reason in `final_answer`, and empty
+citations. It records the failed agent, a stable error code, and the model call
+count. Error and final trace entries use fixed text for provider failure, budget
+exhaustion, incomplete evidence, invalid agent output, and unexpected errors.
+Repeated case invocations can continue using the same MCP session.
 
 ## Verification policy
 
@@ -174,8 +179,8 @@ is used directly for K07.
 
 With complete evidence, the engine returns every applicable code. Any K04–K07
 code produces a rejection. Otherwise K01–K03 produce an escalation. Missing
-fields required to evaluate a rule, such as an address proof's issue date, cause
-the verifier to raise a sanitized evidence error for case-level handling.
+fields required to evaluate a rule, such as an address proof's issue date, produce
+an abstained result with an insufficient-evidence reason.
 
 ## Data and privacy
 
@@ -232,14 +237,15 @@ such as a document ID or `cases:C0001`.
 The CLI also requires `out/traces/<case_id>.jsonl`. Each trace step contains
 `step`, `agent`, `event`, `tool`, `args`, `status`, and `latency_ms`.
 The event vocabulary is `plan`, `delegate`, `tool_call`, `tool_result`,
-`final`, and `error`. The batch runner will translate persistent tool failures
-into `abstained` results and continue with the remaining inputs.
+`final`, and `error`. The batch runner will use the graph's case-level
+abstentions and continue with the remaining inputs.
 
 ## Evaluation and measured results
 
 | Check | Observed result |
 | --- | --- |
-| Offline test suite | 55 passed |
+| Offline test suite | 60 passed |
+| Case failure and recovery over MCP stdio | A missing file and an unknown case each abstained after one retry. The next case approved in the same MCP session. |
 | Live classification and extraction | One case each in English, Hindi, and Hinglish passed in four model calls per case |
 | Live classifier, extractor, and verifier for `C0001` | Approved with zero reason codes and six citations in six model calls, two used by the verifier |
 | Live orchestrator planner | A Hinglish verification request and an ambiguous English request routed correctly in one model call each |

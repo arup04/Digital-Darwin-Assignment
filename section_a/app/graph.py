@@ -4,15 +4,19 @@ from functools import partial
 from typing import Literal
 
 from langchain_core.language_models import BaseChatModel
+from langgraph.errors import NodeError
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from openai import OpenAIError
+from pydantic import ValidationError
 
 from agents.classifier import classifier_agent
+from agents.common import AgentError, EvidenceError
 from agents.extractor import extractor_agent
 from agents.orchestrator import assemble_answer, delegate_task, plan_request
 from agents.verifier import verifier_agent
-from app.llm import LLMBudget
-from app.mcp_client import MCPClient
+from app.llm import LLMBudget, LLMCallLimitError
+from app.mcp_client import MCPClient, MCPToolError
 from app.state import CaseInput, CaseState
 from utils.rules import IST
 from utils.tracing import TraceLogger
@@ -71,7 +75,58 @@ def _finalize(state: CaseState, runtime: Runtime[CaseContext]) -> CaseState:
     return assemble_answer(state, runtime.context.tracer)
 
 
+def _failure_reason(error: BaseException) -> tuple[str, str]:
+    if isinstance(error, MCPToolError):
+        return "tool_failure", "A required evidence lookup failed after retrying."
+    if isinstance(error, LLMCallLimitError):
+        return "llm_budget_exhausted", "Verification reached the 10-call model limit."
+    if isinstance(error, EvidenceError):
+        return "insufficient_evidence", "Available evidence was incomplete or invalid."
+    if isinstance(error, OpenAIError):
+        return "model_failure", "The model provider failed to complete the request."
+    if isinstance(error, (AgentError, ValidationError)):
+        return (
+            "invalid_agent_output",
+            "An agent could not produce a valid result for this case.",
+        )
+    return "internal_error", "Verification could not complete due to an internal error."
+
+
+def _abstain(
+    _state: CaseState, error: NodeError, runtime: Runtime[CaseContext]
+) -> CaseState:
+    context = runtime.context
+    code, reason = _failure_reason(error.error)
+    if context.tracer:
+        try:
+            context.tracer.log(
+                agent="orchestrator" if error.node == "finalize" else error.node,
+                event="error",
+                args={"code": code, "llm_calls": context.budget.calls},
+                status="failed",
+            )
+            context.tracer.log(
+                agent="orchestrator",
+                event="final",
+                args={"code": code, "reason": reason},
+                status="abstained",
+            )
+        except OSError:
+            code, reason = (
+                "trace_failure",
+                "Verification could not write the required case trace.",
+            )
+    return {
+        "status": "abstained",
+        "final_answer": {"reason": reason},
+        "citations": [],
+        "error": code,
+        "llm_calls": context.budget.calls,
+    }
+
+
 builder = StateGraph(CaseState, input_schema=CaseInput, context_schema=CaseContext)
+builder.set_node_defaults(error_handler=_abstain)
 builder.add_node("orchestrator", _plan)
 builder.add_node("classifier_agent", _classify)
 builder.add_node("extractor_agent", _extract)

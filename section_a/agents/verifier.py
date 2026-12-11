@@ -4,7 +4,7 @@ from datetime import datetime
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from openai import BadRequestError
 
-from agents.common import AgentError
+from agents.common import AgentError, EvidenceError
 from app.llm import LLMBudget
 from app.schemas import VerificationResult
 from app.state import CaseState
@@ -30,14 +30,14 @@ def _collect_documents(state: CaseState) -> list[dict]:
         or {doc["doc_id"] for doc in extracted} != sources.keys()
         or types.keys() != sources.keys()
     ):
-        raise AgentError("Incomplete verification document evidence")
+        raise EvidenceError("Incomplete verification document evidence")
 
     documents = []
     for doc in extracted:
         doc_id = doc["doc_id"]
         flagged = sources[doc_id].get("has_unmasked_aadhaar")
         if not isinstance(flagged, bool):
-            raise AgentError("Document privacy flag unavailable")
+            raise EvidenceError("Document privacy flag unavailable")
         documents.append(
             {**doc, "doc_type": types[doc_id], "has_unmasked_aadhaar": flagged}
         )
@@ -54,7 +54,7 @@ def _validate_record(tool: str, arguments: dict, result):
                 for key in ("applicant_id", "product_code")
             )
         ):
-            raise AgentError("Invalid case record")
+            raise EvidenceError("Invalid case record")
     elif tool == "applicant_get":
         if (
             not isinstance(result, dict)
@@ -62,7 +62,7 @@ def _validate_record(tool: str, arguments: dict, result):
             or not isinstance(result.get("name"), str)
             or not result["name"].strip()
         ):
-            raise AgentError("Invalid applicant record")
+            raise EvidenceError("Invalid applicant record")
     elif tool == "case_history":
         if not isinstance(result, list) or not all(
             isinstance(row, dict)
@@ -71,25 +71,25 @@ def _validate_record(tool: str, arguments: dict, result):
             and isinstance(row.get("status"), str)
             for row in result
         ):
-            raise AgentError("Invalid applicant history")
+            raise EvidenceError("Invalid applicant history")
     else:
         if tool == "product_get":
             if (
                 not isinstance(result, dict)
                 or result.get("product_code") != arguments["product_code"]
             ):
-                raise AgentError("Invalid product record")
+                raise EvidenceError("Invalid product record")
             result = result.get("required_docs")
         if not isinstance(result, list) or not all(
             isinstance(doc_type, str) and doc_type.strip() for doc_type in result
         ):
-            raise AgentError("Invalid product requirements")
+            raise EvidenceError("Invalid product requirements")
     return result
 
 
 def _validate_context(arguments: dict, result) -> dict:
     if not isinstance(result, dict):
-        raise AgentError("Invalid case context")
+        raise EvidenceError("Invalid case context")
     case = _validate_record("case_get", arguments, result.get("case"))
     owner = {"applicant_id": case["applicant_id"]}
     return {
@@ -113,7 +113,7 @@ async def verifier_agent(
     try:
         parse_datetime(as_of)
     except (AttributeError, ValueError):
-        raise AgentError("Invalid verification reference date") from None
+        raise EvidenceError("Invalid verification reference date") from None
 
     messages = [SystemMessage(content=VERIFIER_PROMPT)]
     evidence = {}
@@ -199,14 +199,14 @@ async def verifier_agent(
         )
 
     if set(evidence) != {"case", "applicant", "history", "required"}:
-        raise AgentError("Incomplete verification case evidence")
+        raise EvidenceError("Incomplete verification case evidence")
 
     try:
         result = VerificationResult.model_validate(
             evaluate_rules(**evidence, documents=documents, as_of=as_of)
         ).model_dump()
     except (KeyError, TypeError, ValueError):
-        raise AgentError("Verification evidence is incomplete or invalid") from None
+        raise EvidenceError("Verification evidence is incomplete or invalid") from None
 
     citations = set(state.get("citations", []))
     citations.update(state["documents"])

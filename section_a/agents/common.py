@@ -6,6 +6,10 @@ class AgentError(Exception):
     """Raised when an agent cannot complete its task."""
 
 
+class EvidenceError(AgentError):
+    """Raised when case evidence is unavailable or invalid."""
+
+
 def parse_json(content: str) -> dict:
 
     if not isinstance(content, str):

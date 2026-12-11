@@ -1,12 +1,15 @@
 import json
+from copy import deepcopy
 from datetime import datetime
+from shutil import copyfile
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from langchain_core.messages import AIMessage
+from openai import OpenAIError
 
+from app.config import get_docs_dir
 from app.graph import run_case
-from app.llm import LLMCallLimitError
 from app.mcp_client import MCPClient
 from app.state import CaseInput
 from utils.rules import IST
@@ -54,17 +57,27 @@ def model(*responses):
     return llm
 
 
-@pytest.mark.asyncio
-async def test_graph_runs_all_agents_with_stdio_evidence(tmp_path):
-    llm = model(
+def verification_responses(extraction=EXTRACTION):
+    return (
         answer(intent="verify"),
         tools(("case_docs", {"case_id": "C0001"})),
         tools(("case_docs_get_text", {"case_id": "C0001"})),
         answer(doc_types=CLASSIFICATION),
-        answer(**EXTRACTION),
+        answer(**extraction),
         tools(("case_get_context", {"case_id": "C0001"})),
         tools(("required_docs", {"product_code": "GL"})),
     )
+
+
+def read_trace(trace):
+    return [
+        json.loads(line) for line in trace.path.read_text(encoding="utf-8").splitlines()
+    ]
+
+
+@pytest.mark.asyncio
+async def test_graph_runs_all_agents_with_stdio_evidence(tmp_path):
+    llm = model(*verification_responses())
     trace = TraceLogger("C0001", tmp_path)
 
     async with MCPClient() as mcp:
@@ -99,9 +112,7 @@ async def test_graph_runs_all_agents_with_stdio_evidence(tmp_path):
     messages = result["agent_messages"]
     assert [msg["to"] for msg in messages[::2]] == delegated
     assert [msg["from"] for msg in messages[1::2]] == delegated
-    events = [
-        json.loads(line) for line in trace.path.read_text(encoding="utf-8").splitlines()
-    ]
+    events = read_trace(trace)
     assert events[0]["event"] == "plan"
     assert [
         event["args"]["to"] for event in events if event["event"] == "delegate"
@@ -163,8 +174,10 @@ async def test_graph_shares_ten_call_limit_and_starts_each_case_fresh():
     )
 
     async with MCPClient() as mcp:
-        with pytest.raises(LLMCallLimitError):
-            await run_case(CASE, llm=llm, mcp=mcp)
+        failed = await run_case(CASE, llm=llm, mcp=mcp)
+        assert failed["status"] == "abstained"
+        assert failed["error"] == "llm_budget_exhausted"
+        assert failed["llm_calls"] == 10
         assert llm.ainvoke.await_count == 10
 
         result = await run_case(
@@ -177,3 +190,114 @@ async def test_graph_shares_ten_call_limit_and_starts_each_case_fresh():
     assert result["llm_calls"] == 1
     assert result["agent_messages"] == []
     assert llm.ainvoke.await_count == 11
+
+
+@pytest.mark.asyncio
+async def test_persistent_tool_failure_and_unknown_case_allow_next_case(
+    tmp_path, monkeypatch
+):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for doc_id in CLASSIFICATION:
+        name = f"{doc_id}.txt"
+        copyfile(get_docs_dir() / name, docs / name)
+    monkeypatch.setenv("DOCS_DIR", str(docs))
+    missing_file_case = {**CASE, "case_id": "C0002"}
+    unknown_case = {**CASE, "case_id": "unknown-case"}
+    llm = model(
+        answer(intent="verify"),
+        tools(("case_docs", {"case_id": "C0002"})),
+        tools(("case_docs_get_text", {"case_id": "C0002"})),
+        answer(intent="verify"),
+        tools(("case_docs", {"case_id": "unknown-case"})),
+        answer(doc_types={}),
+        tools(("case_get_context", {"case_id": "unknown-case"})),
+        *verification_responses(),
+    )
+    missing_file_trace = TraceLogger("C0002", tmp_path)
+    unknown_trace = TraceLogger("unknown-case", tmp_path)
+
+    async with MCPClient() as mcp:
+        missing_file = await run_case(missing_file_case, llm, mcp, missing_file_trace)
+        unknown = await run_case(unknown_case, llm, mcp, unknown_trace)
+        valid = await run_case(CASE, llm, mcp)
+
+    for result, trace, failed_tool, agent, expected_calls in (
+        (missing_file, missing_file_trace, "case_docs_get_text", "classifier_agent", 3),
+        (unknown, unknown_trace, "case_get_context", "verifier_agent", 4),
+    ):
+        assert result["status"] == "abstained"
+        assert result["error"] == "tool_failure"
+        assert result["final_answer"] == {
+            "reason": "A required evidence lookup failed after retrying."
+        }
+        assert result["citations"] == []
+        assert result["llm_calls"] == expected_calls
+        events = read_trace(trace)
+        assert [
+            event["status"]
+            for event in events
+            if event["tool"] == failed_tool and event["event"] == "error"
+        ] == ["retrying", "failed"]
+        assert [event["event"] for event in events[-2:]] == ["error", "final"]
+        assert events[-2]["agent"] == agent
+        assert events[-1]["status"] == "abstained"
+
+    assert valid["status"] == "answered"
+    assert valid["final_answer"]["decision"] == "approve"
+
+
+@pytest.mark.asyncio
+async def test_incomplete_document_evidence_produces_abstention():
+    extraction = deepcopy(EXTRACTION)
+    del extraction["documents"][1]["issue_date"]
+    llm = model(*verification_responses(extraction))
+
+    async with MCPClient() as mcp:
+        result = await run_case(CASE, llm, mcp)
+
+    assert result["status"] == "abstained"
+    assert result["error"] == "insufficient_evidence"
+    assert result["final_answer"] == {
+        "reason": "Available evidence was incomplete or invalid."
+    }
+    assert result["citations"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error_type", "code"),
+    [(OpenAIError, "model_failure"), (RuntimeError, "internal_error")],
+)
+async def test_graph_never_serializes_exception_text(
+    error_type, code, tmp_path, caplog
+):
+    raw_diagnostic = "provider-credential-test and 1234 5678 9012"
+    trace = TraceLogger("C0001", tmp_path)
+    llm = model(error_type(raw_diagnostic))
+    result = await run_case(CASE, llm, Mock(spec=MCPClient), trace)
+
+    assert result["status"] == "abstained"
+    assert result["error"] == code
+    assert result["llm_calls"] == 1
+    trace_text = trace.path.read_text(encoding="utf-8")
+    for private_value in ("provider-credential-test", "1234 5678 9012"):
+        assert private_value not in json.dumps(result)
+        assert private_value not in trace_text
+        assert private_value not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_unwritable_trace_returns_case_abstention():
+    trace = Mock(spec=TraceLogger)
+    trace.log.side_effect = OSError("private trace path")
+    llm = model(answer(intent="verify"))
+
+    result = await run_case(CASE, llm, Mock(spec=MCPClient), trace)
+
+    assert result["status"] == "abstained"
+    assert result["error"] == "trace_failure"
+    assert result["final_answer"] == {
+        "reason": "Verification could not write the required case trace."
+    }
+    assert result["llm_calls"] == 1
