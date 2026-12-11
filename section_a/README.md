@@ -6,9 +6,9 @@ seven KYC rules. The decision is approve, reject, or escalate. An unclear
 request gets a clarification question. An unsupported request gets an
 abstention.
 
-The four agent components, three MCP servers, rule engine, and JSONL tracer are
-implemented. The compiled LangGraph workflow, batch CLI, 20-case evaluation,
-and GitHub Actions workflow are pending.
+The four agents run through a compiled LangGraph workflow with three MCP
+servers, a deterministic rule engine, and a JSONL tracer. The batch CLI,
+20-case evaluation, and GitHub Actions workflow are pending.
 
 ## Setup on Windows
 
@@ -69,6 +69,7 @@ writes `out/smoke/traces/C0001.jsonl`. These checks consume provider quota.
 
 | Component | Responsibility |
 | --- | --- |
+| `app/graph.py` | Compile and run the shared-state workflow with per-case dependencies and conditional routing |
 | `agents/orchestrator.py` | Interpret the request, create the verification plan, delegate, and assemble the response |
 | `agents/classifier.py` | Discover document IDs, retrieve sanitized text, and classify each document |
 | `agents/extractor.py` | Extract fields per document and retain the source document ID |
@@ -76,6 +77,28 @@ writes `out/smoke/traces/C0001.jsonl`. These checks consume provider quota.
 | `app/mcp_client.py` | Start MCP servers, discover tool schemas, route calls, retry failures, and normalize responses |
 | `app/state.py`, `app/schemas.py` | Hold shared case state and validate agent messages, model outputs, and final answers |
 | `utils/rules.py`, `utils/tracing.py` | Apply KYC policy and write per-case JSONL traces |
+
+### LangGraph workflow
+
+```mermaid
+flowchart LR
+    Start --> Orchestrator
+    Orchestrator -->|Verify| Classifier
+    Orchestrator -->|Clarification or abstention| Finish
+    Classifier --> Extractor
+    Extractor --> Verifier
+    Verifier --> Assemble[Assemble answer]
+    Assemble --> Finish
+```
+
+The Python entry point is `app.graph.run_case`. It accepts a case ID, request
+text, and optional `as_of`, plus an initialized MCP client, model, and optional
+tracer. It captures the current time in IST once when `as_of` is omitted. Each
+invocation creates one model budget and gives all four agents access to it
+through the graph runtime context. Evidence, messages, and shared notes pass
+through the case state. Live model and MCP objects stay in the runtime context.
+The node order keeps classification and extraction available before the verifier
+runs. [LangGraph Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api)
 
 ### Orchestrator
 
@@ -138,8 +161,7 @@ is used directly for K07.
 - K02 includes a previous rejection at exactly 60 days and excludes the current
   case and future rejections. K03 applies once any address proof is more than
   90 days old. Date-only evidence uses calendar days relative to the reference
-  date. Timestamp evidence uses elapsed time. Naive timestamps use IST. The
-  verifier uses the current time in IST when `as_of` is omitted.
+  date. Timestamp evidence uses elapsed time. Naive timestamps use IST.
 - K04 compares dates of birth present across documents. The registered
   applicant's DOB is outside that comparison.
 - K05 uses `PL`, the personal-loan code defined in the assignment. Any salary
@@ -217,10 +239,11 @@ into `abstained` results and continue with the remaining inputs.
 
 | Check | Observed result |
 | --- | --- |
-| Offline test suite | 51 passed |
+| Offline test suite | 55 passed |
 | Live classification and extraction | One case each in English, Hindi, and Hinglish passed in four model calls per case |
 | Live classifier, extractor, and verifier for `C0001` | Approved with zero reason codes and six citations in six model calls, two used by the verifier |
 | Live orchestrator planner | A Hinglish verification request and an ambiguous English request routed correctly in one model call each |
+| Live compiled graph for `C0001` | All four agents ran. The graph approved with zero reason codes and six citations in eight model calls. |
 
 The assignment evaluation will run exactly 20 cases under `data/` with
 independently authored expectations and an actual configured model.

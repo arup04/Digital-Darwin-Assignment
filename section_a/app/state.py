@@ -1,15 +1,15 @@
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from app.schemas import Specialist
 
 
-class CaseState(TypedDict, total=False):
-
-    # Input
+class CaseInput(TypedDict):
     case_id: str
     user_input: str
-    as_of: str
+    as_of: NotRequired[str]
 
+
+class CaseState(CaseInput, total=False):
     # Orchestrator
     plan: list[Specialist]
     agent_messages: list[dict]
