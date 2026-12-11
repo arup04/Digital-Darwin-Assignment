@@ -9,7 +9,6 @@ from utils.security import (
     redact_aadhaar,
 )
 
-
 mcp = MCPServer("doc_store")
 
 
@@ -65,6 +64,12 @@ def doc_get_text(doc_id: str) -> dict[str, Any]:
         "has_unmasked_aadhaar":
             contains_unmasked_aadhaar(raw_text),
     }
+
+
+@mcp.tool()
+def case_docs_get_text(case_id: str) -> list[dict[str, Any]]:
+    """Retrieve all sanitized document texts and flags for the specified case."""
+    return [doc_get_text(doc_id) for doc_id in case_docs(case_id)]
 
 
 @mcp.tool()

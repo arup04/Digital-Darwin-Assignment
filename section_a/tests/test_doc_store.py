@@ -29,6 +29,7 @@ async def test_doc_store():
         assert tool_names == {
             "case_docs",
             "doc_get_text",
+            "case_docs_get_text",
             "product_get",
         }
 

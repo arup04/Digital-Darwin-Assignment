@@ -1,0 +1,41 @@
+import json
+import re
+
+
+class AgentError(Exception):
+    """Raised when an agent cannot complete its task."""
+
+
+def parse_json(content: str) -> dict:
+
+    if not isinstance(content, str):
+        raise AgentError("Expected textual JSON response")
+
+    content = content.strip()
+
+    match = re.fullmatch(
+        r"```(?:json)?\s*(.*?)\s*```",
+        content,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+
+    if match:
+        content = match.group(1)
+
+    try:
+
+        result = json.loads(content)
+
+    except json.JSONDecodeError:
+
+        raise AgentError(
+            "Model returned invalid JSON"
+        ) from None
+
+    if not isinstance(result, dict):
+
+        raise AgentError(
+            "Expected a JSON object"
+        )
+
+    return result
