@@ -7,8 +7,9 @@ request gets a clarification question. An unsupported request gets an
 abstention.
 
 The four agents run through a compiled LangGraph workflow with three MCP
-servers, a deterministic rule engine, and a JSONL tracer. The batch CLI,
-20-case evaluation, and GitHub Actions workflow are pending.
+servers, a deterministic rule engine, and a JSONL tracer. The batch CLI
+runs the workflow for each input case. The 20-case evaluation and GitHub
+Actions workflow are pending.
 
 ## Setup on Windows
 
@@ -70,6 +71,7 @@ writes `out/smoke/traces/C0001.jsonl`. These checks consume provider quota.
 | Component | Responsibility |
 | --- | --- |
 | `app/graph.py` | Compile and run the shared-state workflow with per-case dependencies and conditional routing |
+| `app/run.py` | Stream JSONL requests, validate input, and write results and per-case traces |
 | `agents/orchestrator.py` | Interpret the request, create the verification plan, delegate, and assemble the response |
 | `agents/classifier.py` | Discover document IDs, retrieve sanitized text, and classify each document |
 | `agents/extractor.py` | Extract fields per document and retain the source document ID |
@@ -212,13 +214,16 @@ untrusted data. Classifier and extractor prompts instruct the model to ignore
 embedded instructions, and local validation constrains which records the
 model can access. Trace logging redacts sensitive identifiers recursively.
 
-## Required batch interface
+## Batch CLI
 
-The assignment defines the following command for the upcoming CLI.
+From `section_a/`, pass a UTF-8 JSONL file and an output directory.
 
 ```powershell
-python -m app.run --input cases.jsonl --output out/
+uv run python -m app.run --input cases.jsonl --output out/
 ```
+
+With the environment active, the evaluator can invoke
+`python -m app.run --input cases.jsonl --output out/` directly.
 
 Each input line has this shape.
 
@@ -226,7 +231,7 @@ Each input line has this shape.
 {"case_id":"C0001","input":{"text":"Verify this loan application","as_of":"2026-12-01T10:00:00+05:30"}}
 ```
 
-The CLI contract requires `out/results.jsonl` with one record per input.
+The CLI writes `out/results.jsonl` with one record per input line, in order.
 Each record contains `case_id`, `status`, `final_answer`, and `citations`.
 An answered result includes `decision`, `reason_codes`, `doc_types`,
 `extracted`, `missing_docs`, and `officer_note`. The `extracted` object
@@ -234,17 +239,29 @@ contains `name`, `dob` in YYYY-MM-DD format, and `monthly_income_inr`.
 The officer note is capped at 100 words. Citations identify actual sources
 such as a document ID or `cases:C0001`.
 
-The CLI also requires `out/traces/<case_id>.jsonl`. Each trace step contains
+The CLI also writes `out/traces/<case_id>.jsonl`. Each trace step contains
 `step`, `agent`, `event`, `tool`, `args`, `status`, and `latency_ms`.
 The event vocabulary is `plan`, `delegate`, `tool_call`, `tool_result`,
-`final`, and `error`. The batch runner will use the graph's case-level
-abstentions and continue with the remaining inputs.
+`final`, and `error`.
+
+Malformed rows, including invalid UTF-8 or a supplied invalid `as_of`, get an
+abstention. If the row has no usable case ID or repeats one already used in the
+same batch, the CLI assigns an `invalid-line-<line number>-row-<suffix>` ID for
+its result and trace. Case IDs must be safe filenames on Windows and must keep
+full Aadhaar numbers out of filenames. A valid request with blank text gets
+`needs_clarification`. Omit `as_of` to use the current time.
+
+The batch reuses one MCP session while each case gets a fresh budget. The
+runner replaces the result file once it finishes processing the inputs.
+Per-case abstentions leave the exit code at 0. File access, model
+configuration, or MCP startup failures can end the batch with exit code 1.
 
 ## Evaluation and measured results
 
 | Check | Observed result |
 | --- | --- |
-| Offline test suite | 60 passed |
+| Offline test suite | 64 passed |
+| Live batch CLI | Malformed row abstained, `C0001` approved with six citations, and blank request asked for clarification. All three results had matching traces. |
 | Case failure and recovery over MCP stdio | A missing file and an unknown case each abstained after one retry. The next case approved in the same MCP session. |
 | Live classification and extraction | One case each in English, Hindi, and Hinglish passed in four model calls per case |
 | Live classifier, extractor, and verifier for `C0001` | Approved with zero reason codes and six citations in six model calls, two used by the verifier |
