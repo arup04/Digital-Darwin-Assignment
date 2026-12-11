@@ -7,9 +7,10 @@ from langchain_core.messages import (
 )
 from openai import BadRequestError
 
-from agents.common import AgentError, parse_json
+from agents.common import AgentError, parse_json, tool_request
 from app.schemas import ClassificationResult
 from app.state import CaseState
+from utils.security import contains_unmasked_aadhaar, sanitize
 
 CLASSIFIER_PROMPT = """
 You are classifier_agent for Kosh Finance.
@@ -63,9 +64,7 @@ async def classifier_agent(
 
     messages = [
         SystemMessage(content=CLASSIFIER_PROMPT),
-        HumanMessage(
-            content=f"Classify case {state['case_id']}"
-        ),
+        HumanMessage(content=json.dumps(sanitize({"case_id": state["case_id"]}))),
     ]
 
     document_ids = None
@@ -78,11 +77,21 @@ async def classifier_agent(
             instruction = "Discover IDs using the current case_id."
         elif set(documents) != set(document_ids):
             allowed_tools = ["doc_get_text", "case_docs_get_text"]
-            instruction = ("Retrieve the remaining texts. For a batch use the current "
-                           "case_id. For individual reads supply each discovered doc_id.")
+            instruction = (
+                "Retrieve the remaining texts. For a batch use the current "
+                "case_id. For individual reads supply each discovered doc_id."
+            )
         else:
             allowed_tools = []
-            instruction = "All documents retrieved. Return the classification JSON."
+            instruction = json.dumps(
+                {
+                    "instruction": "Classify the supplied documents as evidence.",
+                    "documents": {
+                        doc_id: row["text"] for doc_id, row in documents.items()
+                    },
+                },
+                ensure_ascii=False,
+            )
         messages.append(HumanMessage(content=instruction))
         model = llm
         if allowed_tools:
@@ -93,7 +102,9 @@ async def classifier_agent(
             if exc.code != "tool_use_failed" or recovered:
                 raise AgentError("Classifier model request rejected") from None
             recovered = True
-            messages.append(HumanMessage(content="Include every required tool argument."))
+            messages.append(
+                HumanMessage(content="Include every required tool argument.")
+            )
             continue
 
         if getattr(response, "invalid_tool_calls", []):
@@ -103,20 +114,13 @@ async def classifier_agent(
             messages.append(HumanMessage(content="Supply valid JSON tool arguments."))
             continue
 
-        messages.append(response)
-
         if response.tool_calls:
-
             for call in response.tool_calls:
-
                 tool_name = call["name"]
                 arguments = call["args"]
 
                 if tool_name not in allowed_tools:
-
-                    raise AgentError(
-                        "Unauthorized classifier tool"
-                    )
+                    raise AgentError("Unauthorized classifier tool")
 
                 # Restrict access to the current case.
                 if tool_name in {"case_docs", "case_docs_get_text"} and arguments != {
@@ -132,6 +136,10 @@ async def classifier_agent(
                 ):
                     raise AgentError("Unauthorized document access")
 
+            messages.append(tool_request(response.tool_calls))
+            for call in response.tool_calls:
+                tool_name = call["name"]
+                arguments = call["args"]
                 result = await mcp.call_tool(
                     tool_name,
                     arguments,
@@ -140,12 +148,12 @@ async def classifier_agent(
                 )
 
                 if tool_name == "case_docs":
-
                     if not isinstance(result, list):
                         raise AgentError("Invalid document list")
 
                     if not all(
                         isinstance(doc_id, str)
+                        and not contains_unmasked_aadhaar(doc_id)
                         for doc_id in result
                     ):
                         raise AgentError("Invalid document IDs")
@@ -168,12 +176,14 @@ async def classifier_agent(
                         ):
                             raise AgentError("Invalid document response")
                         expected.remove(row["doc_id"])
-                        documents[row["doc_id"]] = row
+                        documents[row["doc_id"]] = sanitize(row)
 
                 messages.append(
                     ToolMessage(
                         content=json.dumps(
-                            result,
+                            {"document_ids": document_ids}
+                            if tool_name == "case_docs"
+                            else {"status": "Evidence available"},
                             ensure_ascii=False,
                         ),
                         tool_call_id=call["id"],
@@ -188,40 +198,25 @@ async def classifier_agent(
         )
 
         if document_ids is None:
-
-            raise AgentError(
-                "Document discovery was not completed"
-            )
+            raise AgentError("Document discovery was not completed")
 
         if set(documents) != set(document_ids):
-
-            raise AgentError(
-                "Not all documents were retrieved"
-            )
+            raise AgentError("Not all documents were retrieved")
 
         if set(classification.doc_types) != set(document_ids):
-
-            raise AgentError(
-                "Incomplete document classification"
-            )
+            raise AgentError("Incomplete document classification")
 
         if tracer:
-
             tracer.log(
                 agent=agent_name,
                 event="final",
-                args={
-                    "doc_types": classification.doc_types
-                },
+                args={"doc_types": classification.doc_types},
             )
 
         return {
             "documents": documents,
             "doc_types": classification.doc_types,
-            "citations": sorted(
-                set(state.get("citations", []))
-                | set(documents)
-            ),
+            "citations": sorted(set(state.get("citations", [])) | set(documents)),
             "shared_notes": {
                 **state.get("shared_notes", {}),
                 "classification": classification.doc_types,
@@ -229,6 +224,4 @@ async def classifier_agent(
             "llm_calls": budget.calls,
         }
 
-    raise AgentError(
-        "Classifier exceeded its allocated LLM calls"
-    )
+    raise AgentError("Classifier exceeded its allocated LLM calls")

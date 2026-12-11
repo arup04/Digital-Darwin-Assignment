@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from langchain_core.messages import AIMessage
+from langsmith.run_helpers import get_tracing_context
 from openai import OpenAIError
 
 from app.config import get_docs_dir
@@ -73,6 +74,71 @@ def read_trace(trace):
     return [
         json.loads(line) for line in trace.path.read_text(encoding="utf-8").splitlines()
     ]
+
+
+@pytest.mark.asyncio
+async def test_k07_protects_mcp_output_model_history_and_traces(tmp_path, monkeypatch):
+    private_number = "१२३४  \u200b५६७८–९०१२"
+    evidence_note = "Synthetic document note"
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for doc_id in CLASSIFICATION:
+        name = f"{doc_id}.txt"
+        copyfile(get_docs_dir() / name, docs / name)
+    with (docs / "D0001.txt").open("a", encoding="utf-8") as file:
+        file.write(f"\n{evidence_note}\nAadhaar: {private_number}\n")
+    monkeypatch.setenv("DOCS_DIR", str(docs))
+    trace = TraceLogger(CASE["case_id"], tmp_path)
+    replies = list(verification_responses())
+    replies[1].content = "Discarded model text"
+    replies[1].additional_kwargs = {"provider_note": private_number}
+    responses = iter(replies)
+    prompts = []
+
+    async def capture(messages):
+        assert get_tracing_context()["enabled"] is False
+        prompts.append([msg.model_dump() for msg in messages])
+        return next(responses)
+
+    llm = model()
+    llm.ainvoke.side_effect = capture
+    async with MCPClient() as mcp:
+        direct = await mcp.clients["doc_store"].call_tool(
+            "doc_get_text", {"doc_id": "D0001"}
+        )
+        result = await run_case(
+            {**CASE, "user_input": f"Verify this loan application. {private_number}"},
+            llm,
+            mcp,
+            trace,
+        )
+
+    assert not direct.is_error
+    assert direct.structured_content["has_unmasked_aadhaar"] is True
+    assert "[REDACTED_AADHAAR]" in direct.structured_content["text"]
+    assert private_number not in json.dumps(
+        direct.model_dump(mode="json"), ensure_ascii=False
+    )
+    assert result["status"] == "answered"
+    assert result["final_answer"]["decision"] == "reject"
+    assert result["final_answer"]["reason_codes"] == ["K07"]
+    assert private_number not in json.dumps(prompts, ensure_ascii=False)
+    assert "Discarded model text" not in json.dumps(prompts)
+    assert [
+        i for i, items in enumerate(prompts) if evidence_note in json.dumps(items)
+    ] == [3, 4]
+    trace_text = trace.path.read_text(encoding="utf-8")
+    assert private_number not in trace_text
+    assert evidence_note not in trace_text
+    events = read_trace(trace)
+    retrieved = {
+        source
+        for event in events
+        if event["event"] == "tool_result"
+        for source in event["args"]["source_ids"]
+    }
+    assert set(result["citations"]) <= retrieved
+    assert events[-1]["args"]["llm_calls"] == 7
 
 
 @pytest.mark.asyncio

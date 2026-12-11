@@ -1,23 +1,56 @@
 import asyncio
 import sys
 import time
-
 from contextlib import AsyncExitStack
-from typing import Any
+from typing import Any, ClassVar
 
 from mcp import Client, StdioServerParameters
 
 from app.config import BASE_DIR, get_data_db, get_docs_dir
-from utils.tracing import TraceLogger, sanitize
+from utils.security import sanitize
+from utils.tracing import TraceLogger
 
 
 class MCPToolError(Exception):
     """Raised when a tool fails after retrying."""
 
 
-class MCPClient:
+_SOURCE_FIELDS = {
+    "doc_get_text": ("doc_id", ""),
+    "case_docs_get_text": ("doc_id", ""),
+    "case_get": ("case_id", "cases:"),
+    "case_history": ("case_id", "cases:"),
+    "applicant_get": ("applicant_id", "applicants:"),
+    "product_get": ("product_code", "products:"),
+}
 
-    SERVERS = {
+
+def _source_ids(tool: str, arguments: dict, result: Any) -> list[str]:
+    if tool == "case_get_context" and isinstance(result, dict):
+        return sorted(
+            {
+                *_source_ids("case_get", {}, result.get("case")),
+                *_source_ids("applicant_get", {}, result.get("applicant")),
+                *_source_ids("case_history", {}, result.get("history")),
+            }
+        )
+    if tool == "required_docs" and isinstance(result, list):
+        return _source_ids("product_get", {}, arguments)
+    if tool not in _SOURCE_FIELDS:
+        return []
+    key, prefix = _SOURCE_FIELDS[tool]
+    records = result if isinstance(result, list) else [result]
+    return sorted(
+        {
+            prefix + row[key]
+            for row in records
+            if isinstance(row, dict) and isinstance(row.get(key), str)
+        }
+    )
+
+
+class MCPClient:
+    SERVERS: ClassVar[dict[str, str]] = {
         "doc_store": "servers.doc_store",
         "case_db": "servers.case_db",
         "kyc_rules": "servers.kyc_rules",
@@ -34,9 +67,7 @@ class MCPClient:
         await self.stack.__aenter__()
 
         try:
-
             for server_name, module in self.SERVERS.items():
-
                 parameters = StdioServerParameters(
                     command=sys.executable,
                     args=["-m", module],
@@ -47,20 +78,15 @@ class MCPClient:
                     },
                 )
 
-                client = await self.stack.enter_async_context(
-                    Client(parameters)
-                )
+                client = await self.stack.enter_async_context(Client(parameters))
 
                 self.clients[server_name] = client
 
                 result = await client.list_tools()
 
                 for tool in result.tools:
-
                     if tool.name in self.tools:
-                        raise ValueError(
-                            f"Duplicate tool name: {tool.name}"
-                        )
+                        raise ValueError(f"Duplicate tool name: {tool.name}")
 
                     self.tools[tool.name] = {
                         "server": server_name,
@@ -100,10 +126,8 @@ class MCPClient:
         schemas = []
 
         for name, information in self.tools.items():
-
-            if allowed_tools is not None:
-                if name not in allowed_tools:
-                    continue
+            if allowed_tools is not None and name not in allowed_tools:
+                continue
 
             tool = information["definition"]
 
@@ -115,18 +139,18 @@ class MCPClient:
             )
 
             if parameters is None:
-                raise ValueError(
-                    f"Missing input schema for {name}"
-                )
+                raise ValueError(f"Missing input schema for {name}")
 
-            schemas.append({
-                "type": "function",
-                "function": {
-                    "name": name,
-                    "description": tool.description or "",
-                    "parameters": parameters,
-                },
-            })
+            schemas.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": name,
+                        "description": tool.description or "",
+                        "parameters": parameters,
+                    },
+                }
+            )
 
         return schemas
 
@@ -146,7 +170,6 @@ class MCPClient:
         client = self.clients[server_name]
 
         for attempt in range(1, 3):
-
             start = time.perf_counter()
 
             if tracer:
@@ -154,12 +177,11 @@ class MCPClient:
                     agent=agent,
                     event="tool_call",
                     tool=tool_name,
-                    args=arguments,
+                    args={**arguments, "attempt": attempt},
                     status="started",
                 )
 
             try:
-
                 result = await asyncio.wait_for(
                     client.call_tool(
                         tool_name,
@@ -169,45 +191,19 @@ class MCPClient:
                 )
 
                 if result.is_error:
-                    raise MCPToolError(
-                        "MCP server returned an error"
-                    )
+                    raise MCPToolError("MCP server returned an error")
 
                 data = result.structured_content
 
                 if data is None:
-                    raise MCPToolError(
-                        "Structured output unavailable"
-                    )
+                    raise MCPToolError("Structured output unavailable")
 
                 # Unwrap MCP list responses.
-                if (
-                    isinstance(data, dict)
-                    and set(data) == {"result"}
-                ):
+                if isinstance(data, dict) and set(data) == {"result"}:
                     data = data["result"]
 
-                latency = (
-                    time.perf_counter() - start
-                ) * 1000
-
-                if tracer:
-                    tracer.log(
-                        agent=agent,
-                        event="tool_result",
-                        tool=tool_name,
-                        args={"attempt": attempt},
-                        status="success",
-                        latency_ms=latency,
-                    )
-
-                return sanitize(data)
-
-            except Exception:
-
-                latency = (
-                    time.perf_counter() - start
-                ) * 1000
+            except Exception:  # noqa: BLE001 - MCP failures share one bounded retry.
+                latency = (time.perf_counter() - start) * 1000
 
                 if tracer:
                     tracer.log(
@@ -215,14 +211,30 @@ class MCPClient:
                         event="error",
                         tool=tool_name,
                         args={"attempt": attempt},
-                        status="retrying" if attempt == 1
-                        else "failed",
+                        status="retrying" if attempt == 1 else "failed",
                         latency_ms=latency,
                     )
 
                 if attempt == 1:
                     await asyncio.sleep(0.5)
+                continue
 
-        raise MCPToolError(
-            "Tool execution failed after two attempts"
-        ) from None
+            data = sanitize(data)
+            if tracer:
+                trace_args = {
+                    "attempt": attempt,
+                    "source_ids": _source_ids(tool_name, arguments, data),
+                }
+                if tool_name == "case_docs" and isinstance(data, list):
+                    trace_args["document_ids"] = data
+                tracer.log(
+                    agent=agent,
+                    event="tool_result",
+                    tool=tool_name,
+                    args=trace_args,
+                    status="success",
+                    latency_ms=(time.perf_counter() - start) * 1000,
+                )
+            return data
+
+        raise MCPToolError("Tool execution failed after two attempts") from None

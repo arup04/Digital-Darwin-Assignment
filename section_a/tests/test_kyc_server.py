@@ -1,7 +1,6 @@
 import sys
 
 import pytest
-
 from mcp import Client, StdioServerParameters
 
 from app.config import get_data_db, get_docs_dir
@@ -102,4 +101,8 @@ async def test_kyc_server():
         assert result.structured_content["has_masked_aadhaar"] is True
         assert result.structured_content["has_unmasked_aadhaar"] is False
 
-        print("\nAll KYC MCP tool checks passed successfully!")
+        diagnostics = await client.call_tool(
+            "name_match_score", {"name1": ["1234 5678 9012"], "name2": "Example"}
+        )
+        assert diagnostics.is_error
+        assert diagnostics.content[0].text == "Tool request could not be completed"

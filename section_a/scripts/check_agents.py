@@ -1,12 +1,12 @@
-import asyncio
 import json
-
 from pathlib import Path
 
 from agents.classifier import classifier_agent
 from agents.extractor import extractor_agent
-from app.llm import get_llm, LLMBudget
+from app.llm import LLMBudget, get_llm
 from app.mcp_client import MCPClient
+from scripts.smoke import run_smoke
+from utils.security import sanitize
 from utils.tracing import TraceLogger
 
 
@@ -46,7 +46,7 @@ async def main():
 
         print(
             json.dumps(
-                state["doc_types"],
+                sanitize(state["doc_types"]),
                 indent=2,
                 ensure_ascii=False,
             )
@@ -67,13 +67,13 @@ async def main():
 
         print(
             json.dumps(
-                state["extracted_documents"],
+                sanitize(state["extracted_documents"]),
                 indent=2,
                 ensure_ascii=False,
             )
         )
 
-        print("\nCitations:", state["citations"])
+        print("\nCitations:", sanitize(state["citations"]))
 
         print("\nTotal LLM calls:", budget.calls)
         print("Remaining budget:", budget.remaining)
@@ -99,4 +99,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    run_smoke(main)

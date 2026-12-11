@@ -49,9 +49,8 @@ uv run ruff check .
 ```
 
 The tests cover the deterministic rules, model budget, MCP calls over real
-stdio subprocesses, tool scoping, and the orchestrator's handoffs and answer
-assembly. The repository-wide Ruff command currently reports 13 findings in
-existing Python files.
+stdio subprocesses, tool scoping, redaction, and the orchestrator's handoffs and
+answer assembly.
 
 Run individual live checks with the configured model.
 
@@ -207,12 +206,32 @@ The bundled fixture generator uses seed 42. To regenerate the baseline, run
 generator refuses to overwrite an existing database.
 
 SQLite connections are read-only and queries bind identifiers as parameters.
-The document store resolves each path and checks it is under the configured
-document directory. It detects full Aadhaar numbers before redaction and sends
-sanitized text and a separate Boolean flag. Document content is treated as
-untrusted data. Classifier and extractor prompts instruct the model to ignore
-embedded instructions, and local validation constrains which records the
-model can access. Trace logging redacts sensitive identifiers recursively.
+Document paths use validated filename components. The store verifies the
+resolved path matches the expected file and rejects symbolic links. The
+classifier limits reads to IDs returned for the current case and checks that
+returned documents match those IDs.
+
+The document store detects full Aadhaar numbers before redaction and returns a
+trusted Boolean for K07. The redactor handles contiguous digits and three
+four-digit groups with common spacing, hyphen, or dot variants, including
+Unicode decimal digits. It also discards Aadhaar-shaped values in numeric fields
+and rejects sensitive source IDs so a redacted label never stands in for a real
+citation. Treating any matching number as sensitive can suppress legitimate
+12-digit values. Keep the source database and documents under trusted filesystem
+permissions.
+
+The classifier gets document text only in the final, tool-free classification
+request. The extractor reads sanitized evidence without tools. Tool-enabled
+turns replay verified calls and receipt messages. Classifier and extractor
+prompts mark document contents as untrusted, and application checks constrain
+tool scope and evidence IDs. Model-based interpretation of untrusted text can
+still make mistakes, so extraction quality is measured separately from rule
+enforcement.
+
+MCP responses and CLI diagnostics omit raw SDK errors. Stdio subprocesses
+receive the data paths without the model credentials. Graph and model calls
+disable external LangSmith tracing, and local JSONL traces redact recursively.
+The generated `out/` directory is ignored by Git.
 
 ## Batch CLI
 
@@ -244,6 +263,12 @@ The CLI also writes `out/traces/<case_id>.jsonl`. Each trace step contains
 The event vocabulary is `plan`, `delegate`, `tool_call`, `tool_result`,
 `final`, and `error`.
 
+Successful tool results record `args.source_ids` for records retrieved
+from the document, case, applicant, and product stores. Discovery records the
+listed document IDs separately. This lets the evaluator check final citations
+against successful retrievals. The final answered trace records `llm_calls`
+for the full case.
+
 Malformed rows, including invalid UTF-8 or a supplied invalid `as_of`, get an
 abstention. If the row has no usable case ID or repeats one already used in the
 same batch, the CLI assigns an `invalid-line-<line number>-row-<suffix>` ID for
@@ -260,8 +285,9 @@ configuration, or MCP startup failures can end the batch with exit code 1.
 
 | Check | Observed result |
 | --- | --- |
-| Offline test suite | 64 passed |
+| Offline test suite | 75 passed |
 | Live batch CLI | Malformed row abstained, `C0001` approved with six citations, and blank request asked for clarification. All three results had matching traces. |
+| Live redaction and citations | A temporary synthetic Aadhaar fixture produced a K07 rejection in nine model calls. All six citations appeared in successful tool results. The raw number was absent from the result and trace. |
 | Case failure and recovery over MCP stdio | A missing file and an unknown case each abstained after one retry. The next case approved in the same MCP session. |
 | Live classification and extraction | One case each in English, Hindi, and Hinglish passed in four model calls per case |
 | Live classifier, extractor, and verifier for `C0001` | Approved with zero reason codes and six citations in six model calls, two used by the verifier |

@@ -1,17 +1,15 @@
 import re
 from typing import Any
 
-from mcp.server import MCPServer
-
+from servers.safe_server import SafeMCPServer
 from utils.database import get_connection
 from utils.rules import (
     calculate_name_score,
     evaluate_rules,
 )
-from utils.security import contains_unmasked_aadhaar
+from utils.security import contains_unmasked_aadhaar, sanitize
 
-
-mcp = MCPServer("kyc_rules")
+mcp = SafeMCPServer("kyc_rules", log_level="WARNING")
 
 
 @mcp.tool(structured_output=True)
@@ -53,7 +51,6 @@ def name_match_score(
 def fetch_required_docs(product_code: str) -> list[str]:
 
     with get_connection() as conn:
-
         row = conn.execute(
             """
             SELECT required_docs
@@ -66,11 +63,9 @@ def fetch_required_docs(product_code: str) -> list[str]:
     if row is None:
         raise ValueError("Unknown loan product")
 
-    return [
-        doc.strip()
-        for doc in row["required_docs"].split(",")
-        if doc.strip()
-    ]
+    return sanitize(
+        [doc.strip() for doc in row["required_docs"].split(",") if doc.strip()]
+    )
 
 
 @mcp.tool()
@@ -96,18 +91,20 @@ def evaluate_case(
     may be null. Aadhaar numbers must never be included.
     """
 
-    required = fetch_required_docs(
-        case["product_code"]
-    )
+    required = fetch_required_docs(case["product_code"])
 
-    return evaluate_rules(
-        case=case,
-        applicant=applicant,
-        history=history,
-        documents=documents,
-        required=required,
-        as_of=as_of,
-    )
+    try:
+        result = evaluate_rules(
+            case=case,
+            applicant=applicant,
+            history=history,
+            documents=documents,
+            required=required,
+            as_of=as_of,
+        )
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("Incomplete or invalid case evidence") from None
+    return sanitize(result)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,8 @@ from app.llm import get_llm
 from app.mcp_client import MCPClient
 from app.state import CaseInput
 from utils.rules import parse_datetime
-from utils.tracing import TraceLogger, sanitize, validate_trace_case_id
+from utils.security import sanitize
+from utils.tracing import TraceLogger, validate_trace_case_id
 
 
 class RequestInput(BaseModel):

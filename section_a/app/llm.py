@@ -1,17 +1,18 @@
+import logging
 import os
 
+from dotenv import load_dotenv
+from langchain_core.globals import set_debug
 from langchain_openai import ChatOpenAI
+from langsmith import tracing_context
 
 from app.config import BASE_DIR
-from dotenv import load_dotenv
-
-
-load_dotenv(BASE_DIR / ".env")
 
 
 def get_llm() -> ChatOpenAI:
     """Create a configurable OpenAI-compatible model."""
 
+    load_dotenv(BASE_DIR / ".env")
     required_variables = [
         "LLM_BASE_URL",
         "LLM_API_KEY",
@@ -19,12 +20,12 @@ def get_llm() -> ChatOpenAI:
     ]
 
     for variable in required_variables:
-
         if not os.getenv(variable):
-            raise ValueError(
-                f"Missing environment variable: {variable}"
-            )
+            raise ValueError(f"Missing environment variable: {variable}")
 
+    set_debug(False)
+    for namespace in ("openai", "httpx", "httpcore"):
+        logging.getLogger(namespace).setLevel(logging.WARNING)
     return ChatOpenAI(
         model=os.environ["LLM_MODEL"],
         base_url=os.environ["LLM_BASE_URL"],
@@ -32,14 +33,15 @@ def get_llm() -> ChatOpenAI:
         temperature=0,
         timeout=60,
         max_retries=0,
+        verbose=False,
     )
+
 
 class LLMCallLimitError(Exception):
     """Raised when the per-case LLM budget is exhausted."""
 
 
 class LLMBudget:
-
     MAX_CALLS = 10
 
     def __init__(self):
@@ -54,11 +56,9 @@ class LLMBudget:
     async def invoke(self, model, messages):
 
         if self.calls >= self.MAX_CALLS:
-
-            raise LLMCallLimitError(
-                "Maximum LLM calls per case exceeded"
-            )
+            raise LLMCallLimitError("Maximum LLM calls per case exceeded")
 
         self.calls += 1
 
-        return await model.ainvoke(messages)
+        with tracing_context(enabled=False):
+            return await model.ainvoke(messages)

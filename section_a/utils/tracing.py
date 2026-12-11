@@ -1,43 +1,11 @@
 import json
-from pathlib import Path, PureWindowsPath
-from typing import Any
+from pathlib import Path
 
-from utils.security import contains_unmasked_aadhaar, redact_aadhaar
-
-
-def sanitize(value: Any) -> Any:
-    """Recursively redact sensitive identifiers."""
-
-    if isinstance(value, str):
-        return redact_aadhaar(value)
-
-    if isinstance(value, dict):
-        return {
-            redact_aadhaar(str(key)): sanitize(item)
-            for key, item in value.items()
-        }
-
-    if isinstance(value, (list, tuple)):
-        return [sanitize(item) for item in value]
-
-    if isinstance(value, int) and not isinstance(value, bool):
-        return redact_aadhaar(str(value)) if len(str(value)) == 12 else value
-
-    return value
+from utils.security import sanitize, validate_file_id
 
 
 def validate_trace_case_id(case_id: object) -> None:
-    if (
-        not isinstance(case_id, str)
-        or not case_id.strip()
-        or case_id in {".", ".."}
-        or any(char in '/\\:*?"<>|' or ord(char) < 32 for char in case_id)
-        or contains_unmasked_aadhaar(case_id)
-        or PureWindowsPath(f"{case_id}.jsonl").is_reserved()
-    ):
-        raise ValueError("Invalid case ID")
-    if len(f"{case_id}.jsonl".encode()) > 255:
-        raise ValueError("Case ID is too long for a trace filename")
+    validate_file_id(case_id, ".jsonl")
 
 
 class TraceLogger:

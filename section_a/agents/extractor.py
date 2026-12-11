@@ -8,8 +8,7 @@ from langchain_core.messages import (
 from agents.common import AgentError, parse_json
 from app.schemas import ExtractionResult
 from app.state import CaseState
-from utils.tracing import sanitize
-
+from utils.security import sanitize
 
 EXTRACTOR_PROMPT = """
 You are extractor_agent for Kosh Finance.
@@ -66,9 +65,7 @@ async def extractor_agent(
     doc_types = state["doc_types"]
 
     if not documents:
-
         if tracer:
-
             tracer.log(
                 agent=agent_name,
                 event="final",
@@ -93,7 +90,7 @@ async def extractor_agent(
         SystemMessage(content=EXTRACTOR_PROMPT),
         HumanMessage(
             content=json.dumps(
-                sanitize(payload),
+                sanitize({"documents": payload}),
                 ensure_ascii=False,
             )
         ),
@@ -104,28 +101,16 @@ async def extractor_agent(
         messages,
     )
 
-    extraction = ExtractionResult.model_validate(
-        parse_json(response.content)
-    )
+    extraction = ExtractionResult.model_validate(parse_json(response.content))
 
-    extracted_ids = [
-        doc.doc_id
-        for doc in extraction.documents
-    ]
+    extracted_ids = [doc.doc_id for doc in extraction.documents]
 
-    if (
-        set(extracted_ids) != set(documents)
-        or len(extracted_ids) != len(documents)
-    ):
-
-        raise AgentError(
-            "Incomplete or duplicate extraction results"
-        )
+    if set(extracted_ids) != set(documents) or len(extracted_ids) != len(documents):
+        raise AgentError("Incomplete or duplicate extraction results")
 
     extracted_documents = []
 
     for item in extraction.documents:
-
         data = item.model_dump(mode="json")
 
         doc_id = data["doc_id"]
@@ -134,20 +119,17 @@ async def extractor_agent(
         # not from the extraction model.
         data["doc_type"] = doc_types[doc_id]
 
-        data["has_unmasked_aadhaar"] = (
-            documents[doc_id]["has_unmasked_aadhaar"]
-        )
+        data["has_unmasked_aadhaar"] = documents[doc_id]["has_unmasked_aadhaar"]
 
         extracted_documents.append(sanitize(data))
 
     if tracer:
-
         tracer.log(
             agent=agent_name,
             event="final",
             args={
-                "documents_extracted":
-                    len(extracted_documents)
+                "documents_extracted": len(extracted_documents),
+                "document_ids": extracted_ids,
             },
         )
 

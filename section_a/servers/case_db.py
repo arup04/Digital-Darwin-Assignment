@@ -1,16 +1,18 @@
 from typing import Any
 
-from mcp.server import MCPServer
-
+from servers.safe_server import SafeMCPServer
 from utils.database import get_connection
+from utils.security import public_id, sanitize
 
-mcp = MCPServer("case_db")
+mcp = SafeMCPServer("case_db", log_level="WARNING")
 
 
 def serialize_case(row) -> dict[str, Any]:
     """Convert a database case record into structured data."""
 
     case = dict(row)
+    for identifier in ("case_id", "applicant_id", "product_code"):
+        public_id(case[identifier])
 
     case["reason_codes"] = [
         code.strip()
@@ -18,7 +20,7 @@ def serialize_case(row) -> dict[str, Any]:
         if code.strip()
     ]
 
-    return case
+    return sanitize(case)
 
 
 @mcp.tool()
@@ -38,7 +40,8 @@ def applicant_get(applicant_id: str) -> dict[str, Any]:
     if row is None:
         raise ValueError("Applicant not found")
 
-    return dict(row)
+    public_id(row["applicant_id"])
+    return sanitize(dict(row))
 
 
 @mcp.tool()

@@ -1,8 +1,8 @@
-import asyncio
-
 from langchain_core.messages import HumanMessage
 
-from app.llm import get_llm, LLMBudget
+from app.llm import LLMBudget, get_llm
+from scripts.smoke import run_smoke
+from utils.security import sanitize
 
 
 async def main():
@@ -21,14 +21,14 @@ async def main():
     )
 
     print("\nLLM response:")
-    print(response.content)
+    print(sanitize(response.content))
 
     print("\nLLM calls used:", budget.calls)
     print("Remaining calls:", budget.remaining)
 
     print("\nToken usage:")
-    print(response.usage_metadata)
+    print(sanitize(response.usage_metadata))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    run_smoke(main)

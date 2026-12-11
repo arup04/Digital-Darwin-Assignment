@@ -10,8 +10,8 @@ from app.llm import LLMBudget
 from app.schemas import AgentMessage, AnsweredResult, RequestPlan, Specialist
 from app.state import CaseState
 from utils.rules import normalize_name
-from utils.security import contains_unmasked_aadhaar
-from utils.tracing import TraceLogger, sanitize
+from utils.security import contains_unmasked_aadhaar, sanitize
+from utils.tracing import TraceLogger
 
 ORCHESTRATOR_PROMPT = """
 You coordinate loan document verification at Kosh Finance. Classify the request
@@ -206,7 +206,12 @@ def assemble_answer(state: CaseState, tracer: TraceLogger | None = None) -> Case
         tracer.log(
             agent="orchestrator",
             event="final",
-            args={"decision": decision, "reason_codes": codes, "citations": citations},
+            args={
+                "decision": decision,
+                "reason_codes": codes,
+                "citations": citations,
+                "llm_calls": state.get("llm_calls"),
+            },
             status="answered",
         )
     return {

@@ -7,6 +7,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.errors import NodeError
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from langsmith import tracing_context
 from openai import OpenAIError
 from pydantic import ValidationError
 
@@ -19,6 +20,7 @@ from app.llm import LLMBudget, LLMCallLimitError
 from app.mcp_client import MCPClient, MCPToolError
 from app.state import CaseInput, CaseState
 from utils.rules import IST
+from utils.security import public_id, redact_aadhaar
 from utils.tracing import TraceLogger
 
 
@@ -150,7 +152,10 @@ async def run_case(
     tracer: TraceLogger | None = None,
 ) -> CaseState:
     """Run one case with fresh state and a shared per-case model budget."""
+    public_id(case["case_id"])
     if "as_of" not in case:
         case = {**case, "as_of": datetime.now(IST).isoformat()}
+    case = {**case, "user_input": redact_aadhaar(case["user_input"])}
     context = CaseContext(llm=llm, mcp=mcp, budget=LLMBudget(), tracer=tracer)
-    return await case_graph.ainvoke(case, context=context)
+    with tracing_context(enabled=False):
+        return await case_graph.ainvoke(case, context=context)

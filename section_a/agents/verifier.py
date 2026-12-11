@@ -4,7 +4,7 @@ from datetime import datetime
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from openai import BadRequestError
 
-from agents.common import AgentError, EvidenceError
+from agents.common import AgentError, EvidenceError, tool_request
 from app.llm import LLMBudget
 from app.schemas import VerificationResult
 from app.state import CaseState
@@ -169,7 +169,7 @@ async def verifier_agent(
                             "Unauthorized or malformed verification tool call"
                         )
 
-                messages.append(response)
+                messages.append(tool_request(response.tool_calls))
                 for call in response.tool_calls:
                     tool = call["name"]
                     field, arguments = tools[tool]

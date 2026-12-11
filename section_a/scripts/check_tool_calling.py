@@ -1,4 +1,3 @@
-import asyncio
 import json
 
 from langchain_core.messages import (
@@ -7,8 +6,11 @@ from langchain_core.messages import (
     ToolMessage,
 )
 
-from app.llm import get_llm, LLMBudget
+from agents.common import tool_request
+from app.llm import LLMBudget, get_llm
 from app.mcp_client import MCPClient
+from scripts.smoke import run_smoke
+from utils.security import sanitize
 
 
 async def main():
@@ -52,7 +54,7 @@ async def main():
         )
 
         print("\nLLM selected tools:")
-        print(response.tool_calls)
+        print(sanitize(response.tool_calls))
 
         if not response.tool_calls:
 
@@ -60,14 +62,14 @@ async def main():
                 "The model did not select any tools"
             )
 
-        messages.append(response)
+        messages.append(tool_request(response.tool_calls))
 
         for tool_call in response.tool_calls:
 
             tool_name = tool_call["name"]
             arguments = tool_call["args"]
 
-            if tool_name not in allowed_tools:
+            if tool_name not in allowed_tools or arguments != sanitize(arguments):
 
                 raise RuntimeError(
                     "Model selected an unauthorized tool"
@@ -100,11 +102,11 @@ async def main():
         )
 
         print("\nFinal answer:")
-        print(final_response.content)
+        print(sanitize(final_response.content))
 
         print("\nTotal LLM calls:", budget.calls)
         print("Remaining budget:", budget.remaining)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    run_smoke(main)
