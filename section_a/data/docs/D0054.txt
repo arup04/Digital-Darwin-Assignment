@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Rohan Roy
+Monthly Income: INR 68000
+Employer: Example Technologies

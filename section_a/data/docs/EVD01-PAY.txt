@@ -1,0 +1,4 @@
+Salary Slip
+Name: Riya Desai
+Employer: Example Works
+Monthly Income: INR 36000

@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Arjun Mehta
+Monthly Income: INR 48000
+Employer: Example Technologies

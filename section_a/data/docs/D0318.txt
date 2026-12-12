@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Kavya Patel
+Monthly Income: INR 56000
+Employer: Example Technologies

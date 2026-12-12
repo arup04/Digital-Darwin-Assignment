@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Ananya Mehta
+Monthly Income: INR 76000
+Employer: Example Technologies

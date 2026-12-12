@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Rohan Shah
+Monthly Income: INR 80000
+Employer: Example Technologies

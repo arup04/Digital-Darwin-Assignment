@@ -1,0 +1,4 @@
+Salary Slip
+Name: Anika Das
+Employer: Example Works
+Monthly Income: INR 29999

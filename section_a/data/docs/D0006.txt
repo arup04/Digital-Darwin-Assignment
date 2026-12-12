@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Ananya Verma
+Monthly Income: INR 44000
+Employer: Example Technologies

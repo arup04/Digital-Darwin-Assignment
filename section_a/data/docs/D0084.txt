@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Ananya Das
+Monthly Income: INR 60000
+Employer: Example Technologies

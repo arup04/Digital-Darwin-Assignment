@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Ananya Patel
+Monthly Income: INR 20000
+Employer: Example Technologies

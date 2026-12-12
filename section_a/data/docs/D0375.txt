@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Kavya Verma
+Monthly Income: INR 72000
+Employer: Example Technologies

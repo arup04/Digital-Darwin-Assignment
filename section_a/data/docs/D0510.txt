@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Amit Sharma
+Monthly Income: INR 80000
+Employer: Example Technologies

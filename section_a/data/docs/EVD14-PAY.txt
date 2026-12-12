@@ -1,0 +1,6 @@
+Salary Slip
+Name: Rohan Suri
+Date of Birth: 1988-11-03
+Employer: Example Works
+Monthly Income: INR 24000
+Aadhaar: 0000 - 0000 - 0000

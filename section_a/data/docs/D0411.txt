@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Rahul Gupta
+Monthly Income: INR 56000
+Employer: Example Technologies

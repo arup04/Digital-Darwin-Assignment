@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Sneha Joshi
+Monthly Income: INR 80000
+Employer: Example Technologies

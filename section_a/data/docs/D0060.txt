@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Arjun Sharma
+Monthly Income: INR 36000
+Employer: Example Technologies

@@ -1,0 +1,4 @@
+Salary Slip
+Employee Name: Neha Joshi
+Monthly Income: INR 36000
+Employer: Example Technologies
