@@ -11,7 +11,7 @@ servers, a deterministic rule engine, and a JSONL tracer. The batch CLI
 runs the workflow for each input case. The 20-case evaluation scores model
 answers and execution traces.
 
-## Setup on Windows
+## Setup
 
 Use Python 3.11, uv, and PowerShell. From the repository root:
 
@@ -19,6 +19,16 @@ Use Python 3.11, uv, and PowerShell. From the repository root:
 Set-Location section_a
 uv sync --locked --python 3.11
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+On Linux or macOS, use the pinned requirements with a Python 3.11 virtual environment.
+
+```bash
+cd section_a
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+test -f .env || cp .env.example .env
 ```
 
 Set the following values in `.env` or in the process environment.
@@ -140,6 +150,8 @@ binds only the schemas it can use with its current evidence. For example,
 the classifier discovers case document IDs before it exposes text retrieval.
 The model supplies arguments and can choose between individual and batch reads.
 The application verifies case and document scope before running each call.
+Each model request includes the current scoped identifiers and tool schema, so
+providers can validate calls against the tools offered in that request.
 
 An `LLMBudget` belongs to one case. Every attempted model request consumes a
 call, including provider failures and explicit corrections. ChatOpenAI
@@ -160,8 +172,8 @@ together with `case_get_context` and obtain the requirements via either
 `required_docs` or `product_get`. Python checks
 each tool's arguments against the current case or its retrieved identifiers.
 The verifier passes structured evidence to the same deterministic rule engine
-used by the `evaluate_case` MCP tool. It sends the model receipt messages with
-no document text or personal fields. The document store's Boolean Aadhaar flag
+used by the `evaluate_case` MCP tool. Its model requests include the tools and
+their scoped identifier arguments. The document store's Boolean Aadhaar flag
 is used directly for K07.
 
 - K01 reads required types from the product record.
@@ -232,7 +244,7 @@ permissions.
 
 The classifier gets document text only in the final, tool-free classification
 request. The extractor reads sanitized evidence without tools. Tool-enabled
-turns replay verified calls and receipt messages. Classifier and extractor
+turns build their request from the app's validated case state. Classifier and extractor
 prompts mark document contents as untrusted, and application checks constrain
 tool scope and evidence IDs. Model-based interpretation of untrusted text can
 still make mistakes, so extraction quality is measured separately from rule
@@ -324,7 +336,9 @@ The expected outcome mix is 16 answered, three abstained, and one clarification.
 The offline fixture tests confirm the deterministic rule outcomes against the
 authored expectations and reproduce the committed document bytes.
 
-From `section_a/`, run the evaluation with the configured model.
+From `section_a/` with the Python 3.11 environment active, run the evaluation
+with the configured model. With the uv-managed environment, `uv run make eval`
+also runs the target in that environment.
 
 ```powershell
 make eval
@@ -332,10 +346,10 @@ make eval
 
 This writes `eval/results.json` with per-case results and the metric counts.
 Each run writes fresh CLI results and traces in a separate directory under
-`out/eval/`. Requests are spaced by at least 2.2 seconds by default. The
+`out/eval/`. Requests are spaced by at least 3.5 seconds by default. The
 runner also uses token quota and retry timing headers when available to delay
 the next request. It records provider HTTP error counts. The direct command
-`uv run --locked python -m eval.run --request-interval 3` sets a different
+`python -m eval.run --request-interval 3` sets a different
 minimum interval. Model retries remain disabled. [Groq rate-limit documentation](https://console.groq.com/docs/rate-limits)
 
 | Metric | Calculation |
@@ -352,24 +366,23 @@ so a correct answer can be distinguished from an execution or grounding error.
 
 ### Measured Groq evaluation
 
-| Metric | Quota-aware live run |
+| Metric | Live run with `openai/gpt-oss-120b` |
 | --- | ---: |
-| Answer accuracy | 8/20 (40%) |
+| Answer accuracy | 20/20 (100%) |
 | Correct abstained answers | 3/3 (100%) |
-| Sub-agent accuracy | 13/20 (65%) |
-| Tool-choice accuracy | 8/20 (40%) |
-| Citation accuracy | 8/20 (40%) |
+| Sub-agent accuracy | 20/20 (100%) |
+| Tool-choice accuracy | 20/20 (100%) |
+| Citation accuracy | 20/20 (100%) |
 
-The quota-aware run used 103 model calls in 371.2 seconds. The maximum was eight
-calls in a case. It recorded eight HTTP 429 responses, nine HTTP 400 responses,
-and 12 unexpected abstentions. Some individual model calls could recover
-within the case budget. The HTTP counts include those attempts and the answer
-score includes all 20 cases. All three intended abstention cases and the
-clarification case matched their expected outcomes.
+The run used 132 model calls in 468.5 seconds, with a maximum of eight per case.
+It recovered from five HTTP 400 tool-call errors within the case budgets. All
+three intended abstentions and the clarification matched the expected outcomes,
+and the run produced zero unexpected abstentions. The complete per-case report
+is in [`eval/results.json`](eval/results.json).
 
-An earlier live run using only a fixed request interval scored 3/20 on answer
-accuracy and produced 14 provider-failure abstentions. The full report in
-[`eval/results.json`](eval/results.json) is from the quota-aware run.
+For the same provider and model, set `LLM_BASE_URL` to
+`https://api.groq.com/openai/v1`, set `LLM_MODEL` to `openai/gpt-oss-120b`,
+and supply your own `LLM_API_KEY` before running `make eval`.
 
 ## Design decisions and production trade-offs
 

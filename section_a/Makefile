@@ -1,3 +1,5 @@
+PYTHON ?= python
+
 .PHONY: eval
 eval:
-	uv run --locked python -m eval.run
+	$(PYTHON) -m eval.run

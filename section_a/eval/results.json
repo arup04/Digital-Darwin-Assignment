@@ -1,30 +1,30 @@
 {
   "case_count": 20,
   "answer_accuracy": {
-    "correct": 8,
+    "correct": 20,
     "total": 20,
-    "score": 0.4
+    "score": 1.0
   },
   "correct_abstained_answers": {
     "correct": 3,
     "total": 3,
     "score": 1.0,
-    "unexpected": 12
+    "unexpected": 0
   },
   "sub_agent_accuracy": {
-    "correct": 13,
+    "correct": 20,
     "total": 20,
-    "score": 0.65
+    "score": 1.0
   },
   "tool_choice_accuracy": {
-    "correct": 8,
+    "correct": 20,
     "total": 20,
-    "score": 0.4
+    "score": 1.0
   },
   "citation_accuracy": {
-    "correct": 8,
+    "correct": 20,
     "total": 20,
-    "score": 0.4
+    "score": 1.0
   },
   "per_case": [
     {
@@ -48,7 +48,131 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
+        ]
+      },
+      "llm_calls": 7
+    },
+    {
+      "case_id": "EVAL02",
+      "expected_status": "answered",
+      "status": "answered",
+      "expected_decision": "approve",
+      "decision": "approve",
+      "reason_codes": [],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
+      "agents": [
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
+      ],
+      "tools": {
+        "classifier_agent": [
+          "case_docs",
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
+        ]
+      },
+      "llm_calls": 7
+    },
+    {
+      "case_id": "EVAL03",
+      "expected_status": "answered",
+      "status": "answered",
+      "expected_decision": "approve",
+      "decision": "approve",
+      "reason_codes": [],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
+      "agents": [
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
+      ],
+      "tools": {
+        "classifier_agent": [
+          "case_docs",
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
+        ]
+      },
+      "llm_calls": 7
+    },
+    {
+      "case_id": "EVAL04",
+      "expected_status": "answered",
+      "status": "answered",
+      "expected_decision": "escalate",
+      "decision": "escalate",
+      "reason_codes": [
+        "K01"
+      ],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
+      "agents": [
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
+      ],
+      "tools": {
+        "classifier_agent": [
+          "case_docs",
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
+        ]
+      },
+      "llm_calls": 7
+    },
+    {
+      "case_id": "EVAL05",
+      "expected_status": "answered",
+      "status": "answered",
+      "expected_decision": "escalate",
+      "decision": "escalate",
+      "reason_codes": [
+        "K02"
+      ],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
+      "agents": [
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
+      ],
+      "tools": {
+        "classifier_agent": [
+          "case_docs",
+          "case_docs_get_text"
         ],
         "verifier_agent": [
           "case_get_context",
@@ -58,46 +182,18 @@
       "llm_calls": 8
     },
     {
-      "case_id": "EVAL02",
+      "case_id": "EVAL06",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "approve",
-      "decision": null,
+      "decision": "approve",
       "reason_codes": [],
-      "failure": "invalid_agent_output",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
-      "agents": [
-        "classifier_agent"
-      ],
-      "tools": {
-        "classifier_agent": [
-          "case_docs",
-          "doc_get_text"
-        ]
-      },
-      "llm_calls": 4
-    },
-    {
-      "case_id": "EVAL03",
-      "expected_status": "answered",
-      "status": "abstained",
-      "expected_decision": "approve",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
       "sub_agents_correct": true,
-      "tools_correct": false,
-      "citations_correct": false,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
         "classifier_agent",
         "extractor_agent",
@@ -106,100 +202,28 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "product_get"
         ]
       },
       "llm_calls": 7
     },
     {
-      "case_id": "EVAL04",
-      "expected_status": "answered",
-      "status": "abstained",
-      "expected_decision": "escalate",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
-      "agents": [
-        "classifier_agent"
-      ],
-      "tools": {
-        "classifier_agent": [
-          "case_docs"
-        ]
-      },
-      "llm_calls": 4
-    },
-    {
-      "case_id": "EVAL05",
-      "expected_status": "answered",
-      "status": "abstained",
-      "expected_decision": "escalate",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
-      "agents": [
-        "classifier_agent"
-      ],
-      "tools": {},
-      "llm_calls": 3
-    },
-    {
-      "case_id": "EVAL06",
-      "expected_status": "answered",
-      "status": "abstained",
-      "expected_decision": "approve",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
-      "sub_agents_correct": true,
-      "tools_correct": false,
-      "citations_correct": false,
-      "agents": [
-        "classifier_agent",
-        "extractor_agent",
-        "verifier_agent"
-      ],
-      "tools": {
-        "classifier_agent": [
-          "case_docs",
-          "doc_get_text"
-        ]
-      },
-      "llm_calls": 6
-    },
-    {
       "case_id": "EVAL07",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "approve",
-      "decision": null,
+      "decision": "approve",
       "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
       "sub_agents_correct": true,
-      "tools_correct": false,
-      "citations_correct": false,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
         "classifier_agent",
         "extractor_agent",
@@ -208,26 +232,30 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
         ]
       },
-      "llm_calls": 6
+      "llm_calls": 7
     },
     {
       "case_id": "EVAL08",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "escalate",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
+      "decision": "escalate",
+      "reason_codes": [
+        "K03"
       ],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
       "sub_agents_correct": true,
-      "tools_correct": false,
-      "citations_correct": false,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
         "classifier_agent",
         "extractor_agent",
@@ -236,26 +264,30 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "product_get"
         ]
       },
-      "llm_calls": 6
+      "llm_calls": 7
     },
     {
       "case_id": "EVAL09",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "reject",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
+      "decision": "reject",
+      "reason_codes": [
+        "K04"
       ],
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
       "sub_agents_correct": true,
-      "tools_correct": false,
-      "citations_correct": false,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
         "classifier_agent",
         "extractor_agent",
@@ -264,62 +296,78 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
         ]
       },
-      "llm_calls": 6
+      "llm_calls": 8
     },
     {
       "case_id": "EVAL10",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "reject",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "model_failure",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
+      "decision": "reject",
+      "reason_codes": [
+        "K05"
       ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
-        "classifier_agent"
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
       ],
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
         ]
       },
-      "llm_calls": 4
+      "llm_calls": 7
     },
     {
       "case_id": "EVAL11",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "reject",
-      "decision": null,
-      "reason_codes": [],
-      "failure": "invalid_agent_output",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
+      "decision": "reject",
+      "reason_codes": [
+        "K06"
       ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
-        "classifier_agent"
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
       ],
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "required_docs"
         ]
       },
-      "llm_calls": 4
+      "llm_calls": 8
     },
     {
       "case_id": "EVAL12",
@@ -344,14 +392,14 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
         ],
         "verifier_agent": [
           "case_get_context",
           "required_docs"
         ]
       },
-      "llm_calls": 8
+      "llm_calls": 7
     },
     {
       "case_id": "EVAL13",
@@ -378,11 +426,11 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
         ],
         "verifier_agent": [
           "case_get_context",
-          "product_get"
+          "required_docs"
         ]
       },
       "llm_calls": 7
@@ -416,7 +464,7 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
         ],
         "verifier_agent": [
           "case_get_context",
@@ -428,52 +476,62 @@
     {
       "case_id": "EVAL15",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "approve",
-      "decision": null,
+      "decision": "approve",
       "reason_codes": [],
-      "failure": "invalid_agent_output",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
-        "classifier_agent"
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
       ],
       "tools": {
         "classifier_agent": [
-          "case_docs"
+          "case_docs",
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "product_get"
         ]
       },
-      "llm_calls": 4
+      "llm_calls": 7
     },
     {
       "case_id": "EVAL16",
       "expected_status": "answered",
-      "status": "abstained",
+      "status": "answered",
       "expected_decision": "approve",
-      "decision": null,
+      "decision": "approve",
       "reason_codes": [],
-      "failure": "invalid_agent_output",
-      "answer_correct": false,
-      "answer_mismatches": [
-        "status"
-      ],
-      "sub_agents_correct": false,
-      "tools_correct": false,
-      "citations_correct": false,
+      "failure": null,
+      "answer_correct": true,
+      "answer_mismatches": [],
+      "sub_agents_correct": true,
+      "tools_correct": true,
+      "citations_correct": true,
       "agents": [
-        "classifier_agent"
+        "classifier_agent",
+        "extractor_agent",
+        "verifier_agent"
       ],
       "tools": {
         "classifier_agent": [
-          "case_docs"
+          "case_docs",
+          "case_docs_get_text"
+        ],
+        "verifier_agent": [
+          "case_get_context",
+          "product_get"
         ]
       },
-      "llm_calls": 4
+      "llm_calls": 8
     },
     {
       "case_id": "EVAL17",
@@ -498,7 +556,7 @@
           "case_docs"
         ],
         "verifier_agent": [
-          "case_get"
+          "case_get_context"
         ]
       },
       "llm_calls": 4
@@ -522,7 +580,7 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
         ]
       },
       "llm_calls": 3
@@ -565,21 +623,21 @@
       "tools": {
         "classifier_agent": [
           "case_docs",
-          "doc_get_text"
+          "case_docs_get_text"
         ],
         "verifier_agent": [
           "case_get_context",
           "required_docs"
         ]
       },
-      "llm_calls": 7
+      "llm_calls": 8
     }
   ],
-  "request_interval_seconds": 2.2,
+  "request_interval_seconds": 3.5,
   "provider_http_errors": {
-    "400": 9,
-    "429": 8
+    "400": 5
   },
-  "elapsed_seconds": 371.2,
-  "artifacts": "out/eval/run-c9x5aa1o"
+  "elapsed_seconds": 468.5,
+  "artifacts": "out/eval/run-kk2yomt7",
+  "llm_model": "openai/gpt-oss-120b"
 }

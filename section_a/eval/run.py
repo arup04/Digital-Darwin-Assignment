@@ -119,6 +119,7 @@ async def evaluate(request_interval: float) -> dict:
     report = score_run(
         expected, read_jsonl(output / "results.jsonl"), output / "traces"
     )
+    report["llm_model"] = llm.model_name
     report["request_interval_seconds"] = request_interval
     report["provider_http_errors"] = dict(sorted(pacer.provider_errors.items()))
     report["elapsed_seconds"] = round(perf_counter() - started, 1)
@@ -132,7 +133,7 @@ def main() -> int:
         description="Run and score the 20 Section A evaluation cases."
     )
     parser.add_argument(
-        "--request-interval", type=float, default=2.2, metavar="SECONDS"
+        "--request-interval", type=float, default=3.5, metavar="SECONDS"
     )
     args = parser.parse_args()
     if not math.isfinite(args.request_interval) or args.request_interval < 0:
@@ -148,7 +149,7 @@ def main() -> int:
     for name, metric in report.items():
         if isinstance(metric, dict) and "correct" in metric:
             print(f"{name}: {metric['correct']}/{metric['total']}")
-    print("Wrote eval/results.json.")
+    print(f"Wrote {REPORT.relative_to(BASE_DIR).as_posix()}.")
     return 0
 
 

@@ -1,10 +1,10 @@
 import json
 from datetime import datetime
 
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from openai import BadRequestError
 
-from agents.common import AgentError, EvidenceError, tool_request
+from agents.common import AgentError, EvidenceError, validate_tool_call_ids
 from app.llm import LLMBudget
 from app.schemas import VerificationResult
 from app.state import CaseState
@@ -115,7 +115,6 @@ async def verifier_agent(
     except (AttributeError, ValueError):
         raise EvidenceError("Invalid verification reference date") from None
 
-    messages = [SystemMessage(content=VERIFIER_PROMPT)]
     evidence = {}
     recovered = False
     for _ in range(5):
@@ -143,17 +142,15 @@ async def verifier_agent(
         if not tools:
             break
 
-        messages.append(
-            HumanMessage(
-                content=json.dumps(
-                    {
-                        "allowed_tool_arguments": {
-                            tool: args for tool, (_, args) in tools.items()
-                        },
-                    }
-                )
-            )
-        )
+        payload = {
+            "allowed_tool_arguments": {tool: args for tool, (_, args) in tools.items()}
+        }
+        if recovered:
+            payload["tool_hint"] = "Request the outstanding tools with the supplied arguments."
+        messages = [
+            SystemMessage(content=VERIFIER_PROMPT),
+            HumanMessage(content=json.dumps(payload)),
+        ]
         model = llm.bind_tools(mcp.get_tool_schemas(allowed_tools=list(tools)))
         try:
             response = await budget.invoke(model, messages)
@@ -162,14 +159,14 @@ async def verifier_agent(
                 raise AgentError("Verifier model request rejected") from None
         else:
             if response.tool_calls and not response.invalid_tool_calls:
+                validate_tool_call_ids(response.tool_calls)
                 for call in response.tool_calls:
                     allowed = tools.get(call["name"])
-                    if allowed is None or call["args"] != allowed[1] or not call["id"]:
+                    if allowed is None or call["args"] != allowed[1]:
                         raise AgentError(
                             "Unauthorized or malformed verification tool call"
                         )
 
-                messages.append(tool_request(response.tool_calls))
                 for call in response.tool_calls:
                     tool = call["name"]
                     field, arguments = tools[tool]
@@ -181,22 +178,11 @@ async def verifier_agent(
                             evidence.update(_validate_context(arguments, result))
                         else:
                             evidence[field] = _validate_record(tool, arguments, result)
-                    # The receipt keeps personal fields in application state.
-                    messages.append(
-                        ToolMessage(
-                            content="Evidence available", tool_call_id=call["id"]
-                        )
-                    )
                 continue
 
         if recovered:
             raise AgentError("Verification model did not request valid evidence")
         recovered = True
-        messages.append(
-            HumanMessage(
-                content="Request the outstanding tools with the supplied arguments."
-            )
-        )
 
     if set(evidence) != {"case", "applicant", "history", "required"}:
         raise EvidenceError("Incomplete verification case evidence")

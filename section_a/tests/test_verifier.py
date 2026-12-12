@@ -2,7 +2,7 @@ import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage
 
 from agents.common import AgentError
 from agents.verifier import verifier_agent
@@ -126,11 +126,14 @@ async def test_model_selects_policy_source_and_preserves_combined_codes(
         "case_history",
         "applicant_get",
     }
-    assert all(
-        message.content == "Evidence available"
-        for message in llm.ainvoke.await_args.args[0]
-        if isinstance(message, ToolMessage)
-    )
+    messages = llm.ainvoke.await_args.args[0]
+    assert [message.type for message in messages] == ["system", "human"]
+    assert json.loads(messages[-1].content)["allowed_tool_arguments"] == {
+        "applicant_get": APPLICANT_ARGS,
+        "case_history": APPLICANT_ARGS,
+        "required_docs": PRODUCT_ARGS,
+        "product_get": PRODUCT_ARGS,
+    }
     assert (
         json.loads(tracer.path.read_text(encoding="utf-8"))["args"]["citations"]
         == result["citations"]

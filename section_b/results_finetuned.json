@@ -1,0 +1,17 @@
+{
+  "n": 200,
+  "valid_json": 1.0,
+  "schema_valid": 1.0,
+  "field_f1": 1.0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "exact_match": 1.0,
+  "per_field_acc": {
+    "role_category": 1.0,
+    "work_mode": 1.0,
+    "company": 1.0,
+    "location": 1.0,
+    "min_experience_years": 1.0,
+    "salary_lpa_max": 1.0
+  }
+}

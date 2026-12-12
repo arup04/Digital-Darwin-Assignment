@@ -1,7 +1,7 @@
 import json
 import re
 
-from langchain_core.messages import AIMessage, ToolCall
+from langchain_core.messages import ToolCall
 
 from utils.security import contains_unmasked_aadhaar
 
@@ -14,14 +14,13 @@ class EvidenceError(AgentError):
     """Raised when case evidence is unavailable or invalid."""
 
 
-def tool_request(calls: list[ToolCall]) -> AIMessage:
-    """Replay only validated calls and their correlation IDs."""
+def validate_tool_call_ids(calls: list[ToolCall]) -> None:
+    """Reject missing, duplicated, or private correlation IDs."""
     ids = [call["id"] for call in calls]
     if len(set(ids)) != len(ids) or any(
         not token or contains_unmasked_aadhaar(token) for token in ids
     ):
         raise AgentError("Invalid model tool correlation ID")
-    return AIMessage(content="", tool_calls=calls)
 
 
 def parse_json(content: str) -> dict:

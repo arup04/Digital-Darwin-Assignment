@@ -1,3 +1,4 @@
+import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -28,6 +29,13 @@ async def test_permissions_follow_discovered_evidence():
     result = await classifier_agent({"case_id": "loan"}, llm, mcp, LLMBudget())
     permissions = [c.kwargs["allowed_tools"] for c in mcp.get_tool_schemas.call_args_list]
     assert permissions == [["case_docs"], ["doc_get_text", "case_docs_get_text"]]
+    prompts = [call.args[0] for call in llm.ainvoke.await_args_list]
+    assert all(
+        [message.type for message in prompt] == ["system", "human"]
+        for prompt in prompts
+    )
+    assert json.loads(prompts[1][-1].content)["document_ids"] == ["opaque"]
+    assert json.loads(prompts[2][-1].content)["documents"] == {"opaque": "memo"}
     assert result["citations"] == ["opaque"]
     assert result["llm_calls"] == 3
 
